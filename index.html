@@ -1,0 +1,735 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>集落のキズナ — テキスト・シミュレーション試作</title>
+  <style>
+    :root {
+      --bg: #f6f5f0;
+      --surface: #ffffff;
+      --ink: #181a1f;
+      --muted: #4b5262;
+      --border: #c5cbd6;
+      --accent: #1d4ed8;
+      --accent-ink: #ffffff;
+      --warn-bg: #fff7ed;
+      --warn-border: #c2410c;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      padding: 16px;
+      background: var(--bg);
+      color: var(--ink);
+      font-family: system-ui, -apple-system, "Hiragino Sans", "Yu Gothic", sans-serif;
+      line-height: 1.7;
+      font-size: 1.05rem;
+    }
+    main {
+      max-width: 820px;
+      margin: 0 auto;
+    }
+    section, details, header {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 16px;
+      margin-bottom: 14px;
+    }
+    h1, h2 {
+      margin: 0 0 8px;
+      line-height: 1.35;
+    }
+    h1 { font-size: 1.4rem; }
+    h2 { font-size: 1.15rem; }
+    .grid-2 {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+      gap: 10px 14px;
+    }
+    label {
+      display: block;
+      font-weight: 600;
+      margin-bottom: 4px;
+    }
+    input, select, button {
+      font: inherit;
+      padding: 8px 12px;
+      border-radius: 6px;
+      border: 1px solid var(--border);
+    }
+    input, select {
+      width: 100%;
+      background: #fff;
+      color: var(--ink);
+    }
+    button {
+      background: var(--accent);
+      color: var(--accent-ink);
+      border-color: var(--accent);
+      cursor: pointer;
+      font-weight: 600;
+    }
+    button.secondary {
+      background: #eef2ff;
+      color: var(--ink);
+      border-color: var(--border);
+    }
+    button:focus-visible, input:focus-visible, select:focus-visible, summary:focus-visible {
+      outline: 3px solid #f59e0b;
+      outline-offset: 2px;
+    }
+    .actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+    .log-box {
+      padding: 12px 14px;
+      border-left: 5px solid var(--accent);
+      background: #f8fafc;
+      margin: 0;
+    }
+    .log-box.warning {
+      background: var(--warn-bg);
+      border-left-color: var(--warn-border);
+    }
+    .bonds-list {
+      list-style: none;
+      padding: 0;
+      margin: 8px 0 0;
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+      gap: 6px 12px;
+    }
+    .roster-list {
+      padding-left: 20px;
+      margin: 8px 0 0;
+    }
+    .roster-list li {
+      margin-bottom: 6px;
+    }
+    .hidden { display: none; }
+    summary {
+      cursor: pointer;
+      font-weight: 700;
+    }
+  </style>
+</head>
+<body>
+  <main>
+    <header>
+      <h1>集落のキズナ（試作版）</h1>
+      <p>1季ごとに進むテキスト・シミュレーションです。画面上部のログは選択肢を決定するたびに上書きされます。</p>
+    </header>
+
+    <!-- 開始前セットアップ -->
+    <section id="setup-section" aria-labelledby="setup-heading">
+      <h2 id="setup-heading">集落のはじまり（初期設定）</h2>
+      <div class="grid-2">
+        <div>
+          <label for="location-select">立地</label>
+          <select id="location-select">
+            <option value="river">川沿い（人口上限100・氾濫リスクあり）</option>
+            <option value="mountain">山間（狩猟有利・獣害リスクあり）</option>
+          </select>
+        </div>
+        <div>
+          <label for="goal-select">目標</label>
+          <select id="goal-select">
+            <option value="survive_10">維持エンディング（10年維持）</option>
+            <option value="pop_50">発展エンディング（人口50名到達）</option>
+          </select>
+        </div>
+      </div>
+
+      <details style="margin-top: 12px;">
+        <summary>初期家族の名前を入力する（任意・空欄は自動）</summary>
+        <div class="grid-2" style="margin-top: 10px;">
+          <div><label for="name-elderM">年長者（男）</label><input id="name-elderM" type="text" maxlength="12" placeholder="ゲンゾウ"></div>
+          <div><label for="name-elderF">年長者（女）</label><input id="name-elderF" type="text" maxlength="12" placeholder="ハナ"></div>
+          <div><label for="name-adultM">成人（男）</label><input id="name-adultM" type="text" maxlength="12" placeholder="タロウ"></div>
+          <div><label for="name-adultF">成人（女）</label><input id="name-adultF" type="text" maxlength="12" placeholder="サキ"></div>
+          <div><label for="name-childM">子ども（男）</label><input id="name-childM" type="text" maxlength="12" placeholder="コウ"></div>
+          <div><label for="name-childF">子ども（女）</label><input id="name-childF" type="text" maxlength="12" placeholder="メイ"></div>
+          <div><label for="name-dog">犬</label><input id="name-dog" type="text" maxlength="12" placeholder="シロ"></div>
+        </div>
+      </details>
+
+      <div class="actions" style="margin-top: 14px;">
+        <button type="button" id="start-btn">この条件で始める</button>
+      </div>
+    </section>
+
+    <!-- ゲーム本編（4段構成＋名簿パネル） -->
+    <div id="game-area" class="hidden">
+      <!-- 1. ログ（毎ターン上書き） -->
+      <section aria-labelledby="log-heading">
+        <h2 id="log-heading">今期のようす</h2>
+        <p id="current-log" class="log-box" role="status" aria-live="polite"></p>
+        <details style="margin-top: 10px;">
+          <summary>これまでの記録（過去ログ・直近20件）</summary>
+          <ol id="history-log" class="roster-list"></ol>
+        </details>
+      </section>
+
+      <!-- 2. 次の行動（選択肢） -->
+      <section aria-labelledby="action-heading">
+        <h2 id="action-heading">次の行動</h2>
+        <div id="action-buttons" class="actions">
+          <button type="button" data-action="hunt">狩り・採取に力を入れる</button>
+          <button type="button" data-action="build_works">治水・開発を進める</button>
+          <button type="button" data-action="fortify">見張り・守りを固める</button>
+          <button type="button" data-action="trade_or_talk">近隣と交流・外交する</button>
+          <button type="button" data-action="care">休養・医療に力を入れる</button>
+          <button type="button" id="restart-btn" class="secondary hidden">最初からやり直す</button>
+        </div>
+      </section>
+
+      <!-- 3. 集落のキズナ（現状サマリー） -->
+      <section aria-labelledby="bonds-heading">
+        <h2 id="bonds-heading">集落のキズナと現状</h2>
+        <p id="status-summary" style="margin: 0 0 8px;"></p>
+        <ul id="bonds-list" class="bonds-list"></ul>
+      </section>
+
+      <!-- 村人名簿（必要なときだけ開く） -->
+      <details id="roster-panel">
+        <summary id="roster-summary">集落の人々を見る（名簿を開く）</summary>
+        <div class="grid-2" style="margin-top: 10px;">
+          <div>
+            <label for="filter-stage">世代・注目枠</label>
+            <select id="filter-stage">
+              <option value="all">すべて</option>
+              <option value="featured">最近の注目のみ</option>
+              <option value="elder">年長者</option>
+              <option value="adult">成人</option>
+              <option value="child">子ども</option>
+              <option value="pet">動物（犬など）</option>
+            </select>
+          </div>
+          <div>
+            <label for="filter-role">役割</label>
+            <select id="filter-role">
+              <option value="all">すべて</option>
+              <option value="hunter">狩り・罠</option>
+              <option value="gatherer">採取</option>
+              <option value="water">水汲み</option>
+              <option value="builder">開発・治水</option>
+              <option value="healer">医療</option>
+              <option value="guard">守り</option>
+              <option value="helper">補助</option>
+            </select>
+          </div>
+        </div>
+        <div class="actions" style="margin-top: 10px;">
+          <button type="button" id="roster-reset-btn" class="secondary">絞り込みを解除</button>
+        </div>
+        <p id="roster-count" role="status" aria-live="polite" style="margin: 10px 0 4px;"></p>
+        <ul id="roster-list" class="roster-list"></ul>
+      </details>
+    </div>
+
+    <!-- 4. 最下段：BGM・効果音・読み上げ速度 -->
+    <section aria-labelledby="audio-heading">
+      <h2 id="audio-heading">音声・読み上げ設定</h2>
+      <div class="grid-2">
+        <div>
+          <label for="tts-mode">Web Speech API 読み上げ</label>
+          <select id="tts-mode">
+            <option value="off">オフ（スクリーンリーダーに任せる）</option>
+            <option value="on">オン（ログ更新時に読み上げ）</option>
+          </select>
+        </div>
+        <div>
+          <label for="tts-rate">読み上げ速度（0.7〜1.6）</label>
+          <input id="tts-rate" type="range" min="0.7" max="1.6" step="0.1" value="1.0">
+        </div>
+        <div>
+          <label for="sfx-mode">効果音（Web Audio API）</label>
+          <select id="sfx-mode">
+            <option value="on">オン</option>
+            <option value="off">オフ</option>
+          </select>
+        </div>
+        <div>
+          <label for="bgm-mode">環境音・BGM（簡易シンセ）</label>
+          <select id="bgm-mode">
+            <option value="off">オフ</option>
+            <option value="on">オン</option>
+          </select>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    const SEASONS = ["spring", "summer", "autumn", "winter"];
+    const SEASON_LABELS = { spring: "春", summer: "夏", autumn: "秋", winter: "冬" };
+    const LOCATION_LABELS = { river: "川沿い", mountain: "山間" };
+    const BOND_KEYS = ["population", "military", "diplomacy", "development", "foodSelfSufficiency", "medical", "virtue"];
+    const BOND_LABELS = {
+      population: "人口",
+      military: "軍事",
+      diplomacy: "外交",
+      development: "開発",
+      foodSelfSufficiency: "食糧自給",
+      medical: "医療",
+      virtue: "徳"
+    };
+    const STAGE_LABELS = { elder: "年長者", adult: "成人", child: "子ども", pet: "犬" };
+    const ROLE_LABELS = {
+      hunter: "狩人", gatherer: "採取", water: "水汲み",
+      builder: "開発", healer: "医療", guard: "守り", helper: "補助"
+    };
+    const HEALTH_LABELS = { fine: "良好", tired: "疲労", sick: "病・けが", critical: "重篤" };
+    const TRAIT_LABELS = {
+      founder: "創始者", strong: "力持ち", swift: "足が速い",
+      calm: "穏やか", herb_eye: "薬草の知識", scout: "索敵上手"
+    };
+    const DISASTER_TEXT = {
+      flood: "大雨で川が氾濫し、備蓄や生活に被害が出ました。",
+      beast_attack: "野生の獣が襲来し、集落が緊張に包まれました。",
+      raid: "他の集落と衝突し、警戒態勢を強いられました。"
+    };
+    const EVENT_PHRASES = {
+      died: "別れを惜しまれた",
+      born: "新しく誕生した",
+      attack_hero: "迎撃に動いた",
+      injured: "手当てを受けた",
+      hunt_big: "大漁の狩りを成し遂げた"
+    };
+    const ENDING_TEXT = {
+      merged_warning: "大きな集落からの圧力が強まっています。外交や守備を立て直さないと、併合の恐れがあります。",
+      merged: "力関係の差を埋められず、集落は大きな勢力へ併合されました。",
+      collapsed_warning: "食糧と絆が限界に近づいています。このままでは集落を維持できません。",
+      collapsed: "暮らしを支える力が尽き、集落は静かに解体されました。",
+      victory_survive: "10年の歳月を乗り切り、集落は確かな居場所として根付きました。",
+      victory_pop: "人が集い、50名の集落へと大きく発展しました。"
+    };
+    const ENV_MODIFIERS = {
+      river: {
+        maxPopCap: 100,
+        spring: { floodRisk: 0.12, beastRisk: 0.08, devMult: 1.05, foodMult: 1.05, waterDelta: 12 },
+        summer: { floodRisk: 0.34, beastRisk: 0.12, devMult: 0.90, foodMult: 1.15, waterDelta: 14 },
+        autumn: { floodRisk: 0.22, beastRisk: 0.14, devMult: 1.00, foodMult: 1.25, waterDelta: 10 },
+        winter: { floodRisk: 0.05, beastRisk: 0.10, devMult: 0.85, foodMult: 0.70, waterDelta: 8 }
+      },
+      mountain: {
+        maxPopCap: 65,
+        spring: { floodRisk: 0.04, beastRisk: 0.22, devMult: 0.85, foodMult: 1.15, waterDelta: 8 },
+        summer: { floodRisk: 0.08, beastRisk: 0.26, devMult: 0.80, foodMult: 1.10, waterDelta: 7 },
+        autumn: { floodRisk: 0.06, beastRisk: 0.34, devMult: 0.85, foodMult: 1.40, waterDelta: 6 },
+        winter: { floodRisk: 0.02, beastRisk: 0.30, devMult: 0.65, foodMult: 0.75, waterDelta: 4 }
+      }
+    };
+    const NAME_POOLS = {
+      humanM: ["レン","ソウタ","ハルト","ケイ","アキラ","リク","タクミ","ユウト","ダイキ","シン","ナオ","コウタ","シュン","カズマ","ヒロ","ケン","トモ","マサ","ヨシ","イツキ","ソラ","ミナト","アオイ","キョウ","リュウ","タケル","ジン","レオ","カイ","セイ","ゴロウ","テツ","ゲン","キチ","ノボル","ススム","ミノル","ワタル","アツシ","ヒカル","オサム","タダシ","カズヤ","ユウジ","ショウ","ダイ","ハヤト","イツオ","キヨシ","サトル"],
+      humanF: ["ユイ","アヤ","ミオ","ハルカ","サクラ","ナナ","リン","メイ","ココロ","ヒナ","カナ","エミ","ユキ","マユ","ノア","スミレ","ツキ","ホノカ","アイ","カリン","ミサ","リオ","チカ","フウカ","アカリ","モモ","サラ","シオリ","レイ","キキ","ウメ","キク","ツバキ","サナ","ナギ","イロハ","コノハ","ユズ","リコ","ハヅキ","トキ","アザミ","スズ","ミドリ","カエデ","ノノ","ミク","ヒカリ","ルリ","アヤネ"],
+      dog: ["シロ","クロ","ポチ","タマ","マル","コテツ","モモ","ソラ","レオン","ココ","ムギ","コロ","ゴン","ハチ","マロン","アズキ","リン","ダイ","フク","ジロ","カゼ","ヤマ","タケ","サワ"]
+    };
+    const COMPOUND_PARTS = {
+      humanM: ["ア","イ","カ","ケ","コ","サ","シ","タ","ナ","ハ","マ","ヤ","ラ","リ","ル","レ"],
+      humanF: ["ア","イ","カ","キ","コ","サ","シ","ナ","ノ","ハ","マ","ミ","ユ","ラ","リ","ワ"],
+      dog: ["キ","ク","コ","シ","タ","チ","テ","ト","ノ","ハ","マ","モ","ラ","ル"]
+    };
+    const REGION_TAGS = ["川","山","森","谷","丘","浜","風","陽","霧","星"];
+
+    let state = null;
+    let audioCtx = null;
+    let bgmTimer = null;
+
+    function clampBond(v) { return Math.max(0, Math.min(100, Math.round(v))); }
+    function getSeasonEnv(s) {
+      const seasonKey = SEASONS[s.seasonIndex % 4];
+      return { location: s.location, seasonKey, mod: ENV_MODIFIERS[s.location][seasonKey], maxPopCap: ENV_MODIFIERS[s.location].maxPopCap };
+    }
+    function addResidentEvent(map, id, key) {
+      if (!id || !key) return;
+      map[id] = map[id] || [];
+      if (!map[id].includes(key)) map[id].push(key);
+    }
+
+    function generateUniqueName(s, kindOrSex, preferred = "") {
+      const trimmed = (preferred || "").trim();
+      if (trimmed) {
+        s.usedNames.add(trimmed);
+        return trimmed;
+      }
+      const poolKey = kindOrSex === "dog" ? "dog" : (kindOrSex === "F" ? "humanF" : "humanM");
+      const basePool = NAME_POOLS[poolKey];
+      const unused = basePool.filter((n) => !s.usedNames.has(n));
+      if (unused.length) {
+        const picked = unused[Math.floor(Math.random() * unused.length)];
+        s.usedNames.add(picked);
+        return picked;
+      }
+      const parts = COMPOUND_PARTS[poolKey];
+      for (let i = 0; i < 80; i++) {
+        const cand = parts[Math.floor(Math.random() * parts.length)] +
+                     parts[Math.floor(Math.random() * parts.length)] +
+                     (Math.random() < 0.45 ? parts[Math.floor(Math.random() * parts.length)] : "");
+        if (!s.usedNames.has(cand)) { s.usedNames.add(cand); return cand; }
+      }
+      for (let i = 0; i < 100; i++) {
+        const cand = basePool[Math.floor(Math.random() * basePool.length)] + REGION_TAGS[Math.floor(Math.random() * REGION_TAGS.length)];
+        if (!s.usedNames.has(cand)) { s.usedNames.add(cand); return cand; }
+      }
+      const fb = `旅人${s.usedNames.size + 1}`;
+      s.usedNames.add(fb);
+      return fb;
+    }
+
+    function createInitialResidents(s, inputNames) {
+      s.usedNames = new Set();
+      const specs = [
+        { key: "elderM", fallback: "ゲンゾウ", kind: "human", sex: "M", age: 64, stage: "elder", role: "healer", traits: ["founder", "herb_eye"] },
+        { key: "elderF", fallback: "ハナ",     kind: "human", sex: "F", age: 61, stage: "elder", role: "helper", traits: ["founder", "calm"] },
+        { key: "adultM", fallback: "タロウ",   kind: "human", sex: "M", age: 30, stage: "adult", role: "hunter", traits: ["founder", "strong"] },
+        { key: "adultF", fallback: "サキ",     kind: "human", sex: "F", age: 28, stage: "adult", role: "gatherer", traits: ["founder", "scout"] },
+        { key: "childM", fallback: "コウ",     kind: "human", sex: "M", age: 8,  stage: "child", role: "helper", traits: ["founder"] },
+        { key: "childF", fallback: "メイ",     kind: "human", sex: "F", age: 6,  stage: "child", role: "helper", traits: ["founder"] },
+        { key: "dog",    fallback: "シロ",     kind: "dog",   sex: "dog", age: 3, stage: "pet",   role: "guard",  traits: ["scout"] }
+      ];
+      return specs.map((sp, i) => ({
+        id: `r_init_${i + 1}`,
+        name: generateUniqueName(s, sp.kind === "dog" ? "dog" : sp.sex, inputNames[sp.key]),
+        kind: sp.kind, sex: sp.sex, age: sp.age, stage: sp.stage, role: sp.role,
+        traits: [...sp.traits], health: "fine", lineage: sp.kind === "dog" ? -1 : 0, sinceSeason: 0
+      }));
+    }
+
+    function weightedPick(items) {
+      const total = items.reduce((sum, it) => sum + Math.max(0, it.score), 0);
+      if (total <= 0) return null;
+      let r = Math.random() * total;
+      for (const it of items) { r -= Math.max(0, it.score); if (r <= 0) return it; }
+      return items[items.length - 1];
+    }
+
+    function pickFeaturedResidents(residents, ctx) {
+      const scored = residents.map((person) => {
+        let score = 1;
+        const ev = ctx.eventsByResidentId[person.id] || [];
+        if (person.health === "critical") score += 25;
+        if (person.health === "sick") score += 10;
+        if (ev.includes("died")) score += 40;
+        if (ev.includes("born")) score += 30;
+        if (ev.includes("attack_hero")) score += 22;
+        if (ev.includes("hunt_big")) score += 12;
+        if (person.lineage === 0) score += 5;
+        if (person.kind === "dog") score *= 0.35;
+        const last = ctx.recentFeatured[person.id];
+        if (typeof last === "number") {
+          const el = ctx.seasonIndex - last;
+          if (el === 1) score *= 0.15;
+          else if (el === 2) score *= 0.45;
+        }
+        return { person, score };
+      });
+      const first = weightedPick(scored);
+      if (!first) return [];
+      const rem = scored.filter((x) => x.person.id !== first.person.id && x.score > 1.2);
+      const second = weightedPick(rem);
+      const picked = second ? [first, second] : [first];
+      picked.forEach((x) => { ctx.recentFeatured[x.person.id] = ctx.seasonIndex; });
+      return picked.map((x) => x.person);
+    }
+
+    function evaluateEndingSignal(s) {
+      const humans = s.residents.filter((r) => r.kind === "human").length;
+      if (humans === 0 || (s.bonds.virtue <= 5 && s.food <= 0)) return "collapsed";
+      if (s.bonds.virtue <= 15 || s.food <= 5) return "collapsed_warning";
+      const gap = s.rivalPower - (s.bonds.military * 0.7 + s.bonds.diplomacy * 0.5);
+      if (gap >= 55 && s.bonds.diplomacy < 25) return "merged";
+      if (gap >= 40 && s.bonds.diplomacy < 35) return "merged_warning";
+      if (s.goal === "pop_50" && humans >= 50) return "victory_pop";
+      if (s.goal === "survive_10" && s.seasonIndex >= 40) return "victory_survive";
+      return null;
+    }
+
+    function stepSeason(s, actionType) {
+      const eventsByResidentId = {};
+      const prevBonds = { ...s.bonds };
+      const env = getSeasonEnv(s);
+      const summary = { foodDelta: 0, waterDelta: env.mod.waterDelta, births: [], deaths: [], disaster: null, endingSignal: null };
+
+      const humansFine = s.residents.filter((r) => r.kind === "human" && r.health === "fine");
+      const hunters = humansFine.filter((r) => r.role === "hunter");
+      const gatherers = humansFine.filter((r) => r.role === "gatherer");
+      const builders = humansFine.filter((r) => r.role === "builder");
+      const dogs = s.residents.filter((r) => r.kind === "dog" && r.health !== "sick");
+
+      const devBonus = 1 + (s.bonds.development / 100) * 0.35;
+      const actionHuntBonus = actionType === "hunt" ? 1.25 : 1.0;
+      const foodGain = Math.round((hunters.length * 4 + gatherers.length * 3 + dogs.length * 2 + builders.length * 1.5 * env.mod.devMult * devBonus) * env.mod.foodMult * actionHuntBonus);
+      const allHumans = s.residents.filter((r) => r.kind === "human");
+      const foodNeed = Math.max(4, Math.round(allHumans.length * 1.4));
+      const netFood = foodGain - foodNeed;
+      s.food = Math.max(0, s.food + netFood);
+      s.water = Math.max(0, s.water + env.mod.waterDelta - Math.round(allHumans.length * 0.8));
+      summary.foodDelta = netFood;
+      if (hunters.length && foodGain >= 14) addResidentEvent(eventsByResidentId, hunters[0].id, "hunt_big");
+
+      const floodRisk = env.mod.floodRisk * (1 - Math.min(0.65, s.bonds.development * 0.0065));
+      const beastRisk = env.mod.beastRisk * (1 - Math.min(0.6, s.bonds.military * 0.005 + dogs.length * 0.04));
+      const roll = Math.random();
+      if (roll < floodRisk) {
+        summary.disaster = "flood";
+        const lost = Math.round(s.food * 0.25);
+        s.food = Math.max(0, s.food - lost);
+        summary.foodDelta -= lost;
+      } else if (roll < floodRisk + beastRisk) {
+        summary.disaster = "beast_attack";
+        const hero = s.residents.find((r) => r.role === "guard" || r.kind === "dog");
+        if (hero) addResidentEvent(eventsByResidentId, hero.id, "attack_hero");
+      }
+
+      const cap = s.location === "mountain" ? env.maxPopCap + Math.floor(s.bonds.development * 0.2) : env.maxPopCap;
+      if (allHumans.length < cap && s.food > 25 && s.water > 20 && Math.random() < 0.35) {
+        const sex = Math.random() < 0.5 ? "F" : "M";
+        const baby = {
+          id: `r_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+          name: generateUniqueName(s, sex),
+          kind: "human", sex, age: 0, stage: "child", role: "helper",
+          traits: [], health: "fine", lineage: 1, sinceSeason: s.seasonIndex
+        };
+        s.residents.push(baby);
+        summary.births.push(baby);
+        addResidentEvent(eventsByResidentId, baby.id, "born");
+      }
+
+      // 年齢・体調・死去
+      const survivors = [];
+      for (const p of s.residents) {
+        if (s.seasonIndex % 4 === 3) {
+          p.age += 1;
+          if (p.kind === "human") {
+            p.stage = p.age >= 60 ? "elder" : (p.age >= 15 ? "adult" : "child");
+          }
+        }
+        if (actionType === "care" && p.health !== "fine") p.health = "fine";
+        else if (s.food <= 0 && p.kind === "human" && Math.random() < 0.25) p.health = "sick";
+
+        const shouldDie = (p.kind === "dog" && p.age >= 12 && Math.random() < 0.4) ||
+                          (p.kind === "human" && p.age >= 85 && Math.random() < 0.35);
+        if (shouldDie && summary.deaths.length < 2) {
+          addResidentEvent(eventsByResidentId, p.id, "died");
+          summary.deaths.push(p);
+        } else {
+          survivors.push(p);
+        }
+      }
+      s.residents = survivors;
+
+      // キズナ更新
+      const nextBonds = {
+        population: clampBond(prevBonds.population * 0.7 + Math.min(100, s.residents.length * 1.4) * 0.3),
+        military: clampBond(prevBonds.military + (actionType === "fortify" ? 4 : -0.5)),
+        diplomacy: clampBond(prevBonds.diplomacy + (actionType === "trade_or_talk" ? 5 : -0.5)),
+        development: clampBond(prevBonds.development + (actionType === "build_works" ? 4 : -0.5) * env.mod.devMult),
+        foodSelfSufficiency: clampBond(prevBonds.foodSelfSufficiency + (netFood >= 0 ? 2 : -4)),
+        medical: clampBond(prevBonds.medical + (actionType === "care" ? 4 : -0.5)),
+        virtue: clampBond(prevBonds.virtue + summary.births.length * 2 - summary.deaths.length * 2.5 - (s.food <= 0 ? 4 : 0))
+      };
+      s.bonds = nextBonds;
+      s.rivalPower = Math.min(120, s.rivalPower + 1.2);
+      s.seasonIndex += 1;
+
+      summary.endingSignal = evaluateEndingSignal(s);
+      const featured = pickFeaturedResidents(s.residents, { seasonIndex: s.seasonIndex, eventsByResidentId, recentFeatured: s.recentFeatured });
+      return { env, summary, featured, eventsByResidentId };
+    }
+
+    function buildSeasonLogText({ year, env, summary, featured, eventsByResidentId }) {
+      const fSign = summary.foodDelta >= 0 ? `プラス${summary.foodDelta}` : `マイナス${Math.abs(summary.foodDelta)}`;
+      const wSign = summary.waterDelta >= 0 ? `プラス${summary.waterDelta}` : `マイナス${Math.abs(summary.waterDelta)}`;
+      const parts = [`${year}年目${SEASON_LABELS[env.seasonKey]}、${LOCATION_LABELS[env.location]}の集落。食糧${fSign}、水${wSign}。`];
+      if (summary.disaster && DISASTER_TEXT[summary.disaster]) parts.push(DISASTER_TEXT[summary.disaster]);
+      const isEnd = ["merged", "collapsed", "victory_survive", "victory_pop"].includes(summary.endingSignal);
+      if (!isEnd && featured.length) {
+        const names = featured.slice(0, 2).map((p) => {
+          const ev = eventsByResidentId[p.id] || [];
+          const key = ["died", "born", "attack_hero", "hunt_big"].find((k) => ev.includes(k));
+          const prefix = p.kind === "dog" ? "犬の" : "";
+          return key ? `${EVENT_PHRASES[key]}${prefix}${p.name}` : `${prefix}${p.name}`;
+        });
+        parts.push(`今期は${names.join("と、")}が印象に残りました。`);
+      }
+      if (summary.endingSignal && ENDING_TEXT[summary.endingSignal]) parts.push(ENDING_TEXT[summary.endingSignal]);
+      return parts.join("");
+    }
+
+    function speakText(text) {
+      if (document.getElementById("tts-mode").value !== "on" || !("speechSynthesis" in window)) return;
+      window.speechSynthesis.cancel();
+      const u = new SpeechSynthesisUtterance(text);
+      u.lang = "ja-JP";
+      u.rate = parseFloat(document.getElementById("tts-rate").value) || 1.0;
+      window.speechSynthesis.speak(u);
+    }
+
+    function playSfx(type = "click") {
+      if (document.getElementById("sfx-mode").value !== "on") return;
+      audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)();
+      const osc = audioCtx.createOscillator();
+      const gain = audioCtx.createGain();
+      osc.type = type === "warn" ? "triangle" : "sine";
+      osc.frequency.value = type === "warn" ? 260 : 520;
+      gain.gain.value = 0.06;
+      osc.connect(gain).connect(audioCtx.destination);
+      osc.start();
+      osc.stop(audioCtx.currentTime + 0.12);
+    }
+
+    function updateCurrentLog(text, isWarning = false) {
+      const el = document.getElementById("current-log");
+      const hist = document.getElementById("history-log");
+      const prev = el.textContent.trim();
+      if (prev) {
+        const li = document.createElement("li");
+        li.textContent = prev;
+        hist.prepend(li);
+        while (hist.children.length > 20) hist.removeChild(hist.lastElementChild);
+      }
+      el.textContent = text;
+      el.classList.toggle("warning", isWarning);
+      speakText(text);
+    }
+
+    function renderUI() {
+      const humans = state.residents.filter((r) => r.kind === "human").length;
+      const dogs = state.residents.filter((r) => r.kind === "dog").length;
+      const year = Math.floor(state.seasonIndex / 4) + 1;
+      const season = SEASON_LABELS[SEASONS[state.seasonIndex % 4]];
+      document.getElementById("status-summary").textContent =
+        `${year}年目${season} ／ 人口${humans}名・犬${dogs}匹 ／ 食糧${state.food}・水${state.water}`;
+
+      const bondsEl = document.getElementById("bonds-list");
+      bondsEl.innerHTML = "";
+      for (const k of BOND_KEYS) {
+        const li = document.createElement("li");
+        li.textContent = `${BOND_LABELS[k]}：${state.bonds[k]}`;
+        bondsEl.appendChild(li);
+      }
+
+      renderRoster();
+    }
+
+    function renderRoster() {
+      const stageFilter = document.getElementById("filter-stage").value;
+      const roleFilter = document.getElementById("filter-role").value;
+      const humans = state.residents.filter((r) => r.kind === "human").length;
+      const dogs = state.residents.filter((r) => r.kind === "dog").length;
+      document.getElementById("roster-summary").textContent = `集落の人々を見る（人間${humans}名・動物${dogs}匹）`;
+
+      const list = state.residents.filter((p) => {
+        if (stageFilter === "featured") {
+          const last = state.recentFeatured[p.id];
+          if (typeof last !== "number" || state.seasonIndex - last > 4) return false;
+        } else if (stageFilter !== "all" && p.stage !== stageFilter) return false;
+        if (roleFilter !== "all" && p.role !== roleFilter) return false;
+        return true;
+      });
+
+      document.getElementById("roster-count").textContent = `該当${list.length}名`;
+      const ul = document.getElementById("roster-list");
+      ul.innerHTML = "";
+      for (const p of list) {
+        const li = document.createElement("li");
+        const traits = (p.traits || []).map((t) => TRAIT_LABELS[t] || t).join("・");
+        li.textContent = `${p.name}（${STAGE_LABELS[p.stage] || "住民"}${p.age}歳）、${ROLE_LABELS[p.role] || "補助"}${traits ? `、特性：${traits}` : ""}、体調：${HEALTH_LABELS[p.health] || "良好"}${p.lineage === 0 ? "・創始者" : ""}`;
+        ul.appendChild(li);
+      }
+    }
+
+    document.getElementById("start-btn").addEventListener("click", () => {
+      const inputNames = {
+        elderM: document.getElementById("name-elderM").value,
+        elderF: document.getElementById("name-elderF").value,
+        adultM: document.getElementById("name-adultM").value,
+        adultF: document.getElementById("name-adultF").value,
+        childM: document.getElementById("name-childM").value,
+        childF: document.getElementById("name-childF").value,
+        dog: document.getElementById("name-dog").value
+      };
+      state = {
+        location: document.getElementById("location-select").value,
+        goal: document.getElementById("goal-select").value,
+        seasonIndex: 0,
+        food: 40,
+        water: 35,
+        rivalPower: 28,
+        bonds: { population: 12, military: 15, diplomacy: 12, development: 12, foodSelfSufficiency: 40, medical: 25, virtue: 45 },
+        recentFeatured: {},
+        residents: []
+      };
+      state.residents = createInitialResidents(state, inputNames);
+      document.getElementById("setup-section").classList.add("hidden");
+      document.getElementById("game-area").classList.remove("hidden");
+      document.getElementById("history-log").innerHTML = "";
+      document.getElementById("restart-btn").classList.add("hidden");
+      document.querySelectorAll("#action-buttons button[data-action]").forEach((b) => (b.disabled = false));
+      const startText = `1年目春、${LOCATION_LABELS[state.location]}の集落。家族6名と犬1匹で暮らしが始まりました。`;
+      document.getElementById("current-log").textContent = startText;
+      document.getElementById("current-log").classList.remove("warning");
+      speakText(startText);
+      playSfx("click");
+      renderUI();
+    });
+
+    document.querySelectorAll("#action-buttons button[data-action]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        if (!state) return;
+        const yearBefore = Math.floor(state.seasonIndex / 4) + 1;
+        const res = stepSeason(state, btn.dataset.action);
+        const text = buildSeasonLogText({ year: yearBefore, ...res });
+        const sig = res.summary.endingSignal;
+        const isWarn = Boolean(sig);
+        updateCurrentLog(text, isWarn);
+        playSfx(res.summary.disaster || isWarn ? "warn" : "click");
+        renderUI();
+
+        if (["merged", "collapsed", "victory_survive", "victory_pop"].includes(sig)) {
+          document.querySelectorAll("#action-buttons button[data-action]").forEach((b) => (b.disabled = true));
+          document.getElementById("restart-btn").classList.remove("hidden");
+        }
+      });
+    });
+
+    document.getElementById("restart-btn").addEventListener("click", () => {
+      document.getElementById("game-area").classList.add("hidden");
+      document.getElementById("setup-section").classList.remove("hidden");
+    });
+
+    document.getElementById("filter-stage").addEventListener("change", renderRoster);
+    document.getElementById("filter-role").addEventListener("change", renderRoster);
+    document.getElementById("roster-reset-btn").addEventListener("click", () => {
+      document.getElementById("filter-stage").value = "all";
+      document.getElementById("filter-role").value = "all";
+      renderRoster();
+    });
+
+    document.getElementById("bgm-mode").addEventListener("change", (e) => {
+      if (bgmTimer) { clearInterval(bgmTimer); bgmTimer = null; }
+      if (e.target.value === "on") {
+        bgmTimer = setInterval(() => {
+          if (document.getElementById("sfx-mode").value !== "on") return;
+          try {
+            audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)();
+            const osc = audioCtx.createOscillator();
+            const g = audioCtx.createGain();
+            osc.type = "sine";
+            osc.frequency.value = 196;
+            g.gain.value = 0.015;
+            osc.connect(g).connect(audioCtx.destination);
+            osc.start();
+            osc.stop(audioCtx.currentTime + 0.6);
+          } catch (_) {}
+        }, 4500);
+      }
+    });
+  </script>
+</body>
+</html>
