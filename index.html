@@ -3,18 +3,21 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>集落のキズナ — テキスト・シミュレーション試作</title>
+  <title>集落のキズナ — テキスト・シミュレーション（白黒反転・3種BGM版）</title>
   <style>
     :root {
-      --bg: #f6f5f0;
-      --surface: #ffffff;
-      --ink: #181a1f;
-      --muted: #4b5262;
-      --border: #c5cbd6;
-      --accent: #1d4ed8;
-      --accent-ink: #ffffff;
-      --warn-bg: #fff7ed;
-      --warn-border: #c2410c;
+      --bg: #000000;
+      --surface: #0b0b0c;
+      --ink: #ffffff;
+      --muted: #d4d4d8;
+      --border: #e5e7eb;
+      --accent: #ffffff;
+      --accent-ink: #000000;
+      --accent-soft: #1f2937;
+      --focus: #fde047;
+      --warn-bg: #1c0b04;
+      --warn-border: #fb923c;
+      --good-border: #86efac;
     }
     * { box-sizing: border-box; }
     body {
@@ -23,16 +26,16 @@
       background: var(--bg);
       color: var(--ink);
       font-family: system-ui, -apple-system, "Hiragino Sans", "Yu Gothic", sans-serif;
-      line-height: 1.7;
-      font-size: 1.05rem;
+      line-height: 1.75;
+      font-size: 1.08rem;
     }
     main {
-      max-width: 820px;
+      max-width: 840px;
       margin: 0 auto;
     }
     section, details, header {
       background: var(--surface);
-      border: 1px solid var(--border);
+      border: 2px solid var(--border);
       border-radius: 8px;
       padding: 16px;
       margin-bottom: 14px;
@@ -40,9 +43,12 @@
     h1, h2 {
       margin: 0 0 8px;
       line-height: 1.35;
+      color: var(--ink);
     }
-    h1 { font-size: 1.4rem; }
-    h2 { font-size: 1.15rem; }
+    h1 { font-size: 1.45rem; }
+    h2 { font-size: 1.18rem; }
+    p, li, summary { color: var(--ink); }
+    .muted { color: var(--muted); }
     .grid-2 {
       display: grid;
       grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
@@ -50,34 +56,38 @@
     }
     label {
       display: block;
-      font-weight: 600;
+      font-weight: 700;
       margin-bottom: 4px;
     }
     input, select, button {
       font: inherit;
-      padding: 8px 12px;
+      padding: 9px 12px;
       border-radius: 6px;
-      border: 1px solid var(--border);
+      border: 2px solid var(--border);
     }
     input, select {
       width: 100%;
-      background: #fff;
-      color: var(--ink);
+      background: #000000;
+      color: #ffffff;
     }
     button {
       background: var(--accent);
       color: var(--accent-ink);
       border-color: var(--accent);
       cursor: pointer;
-      font-weight: 600;
+      font-weight: 700;
+    }
+    button:disabled {
+      opacity: 0.45;
+      cursor: not-allowed;
     }
     button.secondary {
-      background: #eef2ff;
+      background: var(--accent-soft);
       color: var(--ink);
       border-color: var(--border);
     }
     button:focus-visible, input:focus-visible, select:focus-visible, summary:focus-visible {
-      outline: 3px solid #f59e0b;
+      outline: 4px solid var(--focus);
       outline-offset: 2px;
     }
     .actions {
@@ -86,21 +96,28 @@
       gap: 8px;
     }
     .log-box {
-      padding: 12px 14px;
-      border-left: 5px solid var(--accent);
-      background: #f8fafc;
+      padding: 13px 15px;
+      border: 2px solid var(--border);
+      border-left: 7px solid var(--focus);
+      background: #000000;
       margin: 0;
     }
     .log-box.warning {
       background: var(--warn-bg);
+      border-color: var(--warn-border);
       border-left-color: var(--warn-border);
+    }
+    .log-box.celebration {
+      background: #071910;
+      border-color: var(--good-border);
+      border-left-color: var(--good-border);
     }
     .bonds-list {
       list-style: none;
       padding: 0;
       margin: 8px 0 0;
       display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+      grid-template-columns: repeat(auto-fit, minmax(175px, 1fr));
       gap: 6px 12px;
     }
     .roster-list {
@@ -120,8 +137,8 @@
 <body>
   <main>
     <header>
-      <h1>集落のキズナ（試作版）</h1>
-      <p>1季ごとに進むテキスト・シミュレーションです。画面上部のログは選択肢を決定するたびに上書きされます。</p>
+      <h1>集落のキズナ（白黒反転・3種BGM版）</h1>
+      <p class="muted">高コントラストの白黒反転表示と、状況に応じて切り替わるBGMを備えたテキスト・シミュレーションです。</p>
     </header>
 
     <!-- 開始前セットアップ -->
@@ -236,6 +253,20 @@
       <h2 id="audio-heading">音声・読み上げ設定</h2>
       <div class="grid-2">
         <div>
+          <label for="bgm-mode">BGM（状況連動・手動切替可）</label>
+          <select id="bgm-mode">
+            <option value="auto">自動（状況に合わせて切替）</option>
+            <option value="peace">平常時（フルート・バイオリン）</option>
+            <option value="crisis">危機・抗争・災害（コントラバス）</option>
+            <option value="celebration">祝い事・出産・豊作</option>
+            <option value="off">オフ</option>
+          </select>
+        </div>
+        <div>
+          <label for="bgm-volume">BGM音量（0.0〜1.0）</label>
+          <input id="bgm-volume" type="range" min="0" max="1" step="0.05" value="0.45">
+        </div>
+        <div>
           <label for="tts-mode">Web Speech API 読み上げ</label>
           <select id="tts-mode">
             <option value="off">オフ（スクリーンリーダーに任せる）</option>
@@ -254,11 +285,7 @@
           </select>
         </div>
         <div>
-          <label for="bgm-mode">環境音・BGM（簡易シンセ）</label>
-          <select id="bgm-mode">
-            <option value="off">オフ</option>
-            <option value="on">オン</option>
-          </select>
+          <p class="muted" style="margin: 26px 0 0;" id="bgm-status" role="status" aria-live="polite">現在のBGM：停止中</p>
         </div>
       </div>
     </section>
@@ -270,13 +297,8 @@
     const LOCATION_LABELS = { river: "川沿い", mountain: "山間" };
     const BOND_KEYS = ["population", "military", "diplomacy", "development", "foodSelfSufficiency", "medical", "virtue"];
     const BOND_LABELS = {
-      population: "人口",
-      military: "軍事",
-      diplomacy: "外交",
-      development: "開発",
-      foodSelfSufficiency: "食糧自給",
-      medical: "医療",
-      virtue: "徳"
+      population: "人口", military: "軍事", diplomacy: "外交", development: "開発",
+      foodSelfSufficiency: "食糧自給", medical: "医療", virtue: "徳"
     };
     const STAGE_LABELS = { elder: "年長者", adult: "成人", child: "子ども", pet: "犬" };
     const ROLE_LABELS = {
@@ -338,7 +360,220 @@
 
     let state = null;
     let audioCtx = null;
-    let bgmTimer = null;
+
+    // --- 3種BGMエンジン（Web Audio API） ---
+    const bgmEngine = {
+      currentTrack: "off",
+      stepIndex: 0,
+      timerId: null,
+      masterGain: null,
+      noiseBuffer: null,
+
+      ensureCtx() {
+        if (!audioCtx) {
+          const Ctx = window.AudioContext || window.webkitAudioContext;
+          audioCtx = new Ctx();
+        }
+        if (audioCtx.state === "suspended") {
+          audioCtx.resume().catch(() => {});
+        }
+        if (!this.masterGain) {
+          this.masterGain = audioCtx.createGain();
+          this.masterGain.connect(audioCtx.destination);
+        }
+        const vol = parseFloat(document.getElementById("bgm-volume").value) || 0;
+        this.masterGain.gain.setTargetAtTime(vol * 0.35, audioCtx.currentTime, 0.05);
+
+        if (!this.noiseBuffer) {
+          const len = audioCtx.sampleRate * 1.5;
+          const buf = audioCtx.createBuffer(1, len, audioCtx.sampleRate);
+          const data = buf.getChannelData(0);
+          for (let i = 0; i < len; i++) data[i] = Math.random() * 2 - 1;
+          this.noiseBuffer = buf;
+        }
+      },
+
+      // 柔らかなフルート音（息のノイズ＋正弦波＋ビブラート）
+      playFlute(freq, duration, peakGain = 0.14, delay = 0) {
+        if (!freq || !audioCtx) return;
+        const now = audioCtx.currentTime + delay;
+        const osc = audioCtx.createOscillator();
+        const lfo = audioCtx.createOscillator();
+        const lfoGain = audioCtx.createGain();
+        const env = audioCtx.createGain();
+        const filter = audioCtx.createBiquadFilter();
+
+        osc.type = "sine";
+        osc.frequency.setValueAtTime(freq, now);
+        lfo.frequency.setValueAtTime(4.8, now);
+        lfoGain.gain.setValueAtTime(freq * 0.012, now);
+        lfo.connect(lfoGain).connect(osc.frequency);
+
+        filter.type = "lowpass";
+        filter.frequency.setValueAtTime(freq * 2.4, now);
+
+        env.gain.setValueAtTime(0.0001, now);
+        env.gain.linearRampToValueAtTime(peakGain, now + Math.min(0.18, duration * 0.3));
+        env.gain.exponentialRampToValueAtTime(0.0001, now + duration);
+
+        osc.connect(filter).connect(env).connect(this.masterGain);
+        osc.start(now); lfo.start(now);
+        osc.stop(now + duration + 0.05); lfo.stop(now + duration + 0.05);
+      },
+
+      // 情感あるバイオリン音（温かみのあるノコギリ波＋ローパス＋ビブラート）
+      playViolin(freq, duration, peakGain = 0.09, delay = 0) {
+        if (!freq || !audioCtx) return;
+        const now = audioCtx.currentTime + delay;
+        const osc = audioCtx.createOscillator();
+        const vib = audioCtx.createOscillator();
+        const vibGain = audioCtx.createGain();
+        const filter = audioCtx.createBiquadFilter();
+        const env = audioCtx.createGain();
+
+        osc.type = "sawtooth";
+        osc.frequency.setValueAtTime(freq, now);
+        vib.frequency.setValueAtTime(5.4, now);
+        vibGain.gain.setValueAtTime(freq * 0.015, now);
+        vib.connect(vibGain).connect(osc.frequency);
+
+        filter.type = "lowpass";
+        filter.frequency.setValueAtTime(freq * 2.1, now);
+        filter.Q.setValueAtTime(1.4, now);
+
+        env.gain.setValueAtTime(0.0001, now);
+        env.gain.linearRampToValueAtTime(peakGain, now + Math.min(0.28, duration * 0.4));
+        env.gain.exponentialRampToValueAtTime(0.0001, now + duration);
+
+        osc.connect(filter).connect(env).connect(this.masterGain);
+        osc.start(now); vib.start(now);
+        osc.stop(now + duration + 0.05); vib.stop(now + duration + 0.05);
+      },
+
+      // 低いコントラバス（重厚な低音＋弓の擦れ）
+      playContrabass(freq, duration, peakGain = 0.28, delay = 0) {
+        if (!freq || !audioCtx) return;
+        const now = audioCtx.currentTime + delay;
+        const osc1 = audioCtx.createOscillator();
+        const osc2 = audioCtx.createOscillator();
+        const filter = audioCtx.createBiquadFilter();
+        const env = audioCtx.createGain();
+
+        osc1.type = "triangle";
+        osc2.type = "sawtooth";
+        osc1.frequency.setValueAtTime(freq, now);
+        osc2.frequency.setValueAtTime(freq * 0.5, now);
+
+        filter.type = "lowpass";
+        filter.frequency.setValueAtTime(Math.max(120, freq * 2.2), now);
+
+        env.gain.setValueAtTime(0.0001, now);
+        env.gain.linearRampToValueAtTime(peakGain, now + 0.08);
+        env.gain.exponentialRampToValueAtTime(0.0001, now + duration);
+
+        osc1.connect(filter);
+        osc2.connect(filter);
+        filter.connect(env).connect(this.masterGain);
+        osc1.start(now); osc2.start(now);
+        osc1.stop(now + duration + 0.05); osc2.stop(now + duration + 0.05);
+      },
+
+      // 祝い事の明るいベル／ハープ系
+      playChime(freq, duration, peakGain = 0.11, delay = 0) {
+        if (!freq || !audioCtx) return;
+        const now = audioCtx.currentTime + delay;
+        const osc = audioCtx.createOscillator();
+        const env = audioCtx.createGain();
+        osc.type = "triangle";
+        osc.frequency.setValueAtTime(freq, now);
+        env.gain.setValueAtTime(0.0001, now);
+        env.gain.linearRampToValueAtTime(peakGain, now + 0.02);
+        env.gain.exponentialRampToValueAtTime(0.0001, now + duration);
+        osc.connect(env).connect(this.masterGain);
+        osc.start(now);
+        osc.stop(now + duration + 0.05);
+      },
+
+      tick() {
+        if (!audioCtx || this.currentTrack === "off") return;
+        const i = this.stepIndex++;
+
+        if (this.currentTrack === "peace") {
+          // フルートとバイオリン基調：Dメジャー系の穏やかで情感あふれる旋律
+          const fluteMelody = [
+            587.33, 659.25, 739.99, 880.00, 739.99, 659.25, 587.33, 493.88,
+            587.33, 739.99, 880.00, 987.77, 880.00, 739.99, 659.25, 0
+          ];
+          const violinPad = [
+            293.66, 0, 0, 0, 369.99, 0, 0, 0,
+            329.63, 0, 0, 0, 246.94, 0, 0, 0
+          ];
+          const f = fluteMelody[i % fluteMelody.length];
+          const v = violinPad[i % violinPad.length];
+          if (f) this.playFlute(f, 1.35, 0.16);
+          if (v) this.playViolin(v, 2.7, 0.11);
+        } else if (this.currentTrack === "crisis") {
+          // 危機・抗争・災害：低いコントラバス＋不穏な短2度/減5度揺れ
+          const bassLine = [
+            73.42, 73.42, 77.78, 73.42, 69.30, 69.30, 82.41, 73.42
+          ];
+          const tensionHigh = [
+            0, 466.16, 0, 493.88, 523.25, 0, 466.16, 440.00
+          ];
+          const b = bassLine[i % bassLine.length];
+          const t = tensionHigh[i % tensionHigh.length];
+          this.playContrabass(b, 0.95, 0.34);
+          if (t) this.playViolin(t, 0.55, 0.08, 0.05);
+        } else if (this.currentTrack === "celebration") {
+          // 祝い事・出産・豊作：あたたかく幸せなアルペジオとフルート
+          const melody = [
+            523.25, 659.25, 783.99, 1046.50, 880.00, 783.99, 659.25, 783.99,
+            587.33, 739.99, 880.00, 987.77, 880.00, 783.99, 659.25, 523.25
+          ];
+          const harmony = [
+            261.63, 392.00, 523.25, 392.00, 293.66, 440.00, 587.33, 440.00
+          ];
+          const m = melody[i % melody.length];
+          const h = harmony[i % harmony.length];
+          this.playFlute(m, 0.95, 0.14);
+          this.playChime(h, 0.7, 0.09, 0.04);
+        }
+      },
+
+      setTrack(track) {
+        this.currentTrack = track;
+        this.stepIndex = 0;
+        if (this.timerId) {
+          clearInterval(this.timerId);
+          this.timerId = null;
+        }
+        const statusEl = document.getElementById("bgm-status");
+        const labels = {
+          off: "現在のBGM：停止中",
+          peace: "現在のBGM：平常時（フルート・バイオリン）",
+          crisis: "現在のBGM：危機・抗争・災害（コントラバス）",
+          celebration: "現在のBGM：祝い事・出産・豊作"
+        };
+        if (statusEl) statusEl.textContent = labels[track] || labels.off;
+
+        if (track === "off") return;
+        this.ensureCtx();
+        const intervalMs = track === "crisis" ? 680 : (track === "celebration" ? 720 : 950);
+        this.tick();
+        this.timerId = setInterval(() => this.tick(), intervalMs);
+      },
+
+      applyModeSetting(autoTrack = "peace") {
+        const mode = document.getElementById("bgm-mode").value;
+        if (mode === "off") {
+          this.setTrack("off");
+        } else if (mode === "auto") {
+          this.setTrack(autoTrack);
+        } else {
+          this.setTrack(mode);
+        }
+      }
+    };
 
     function clampBond(v) { return Math.max(0, Math.min(100, Math.round(v))); }
     function getSeasonEnv(s) {
@@ -353,18 +588,11 @@
 
     function generateUniqueName(s, kindOrSex, preferred = "") {
       const trimmed = (preferred || "").trim();
-      if (trimmed) {
-        s.usedNames.add(trimmed);
-        return trimmed;
-      }
+      if (trimmed) { s.usedNames.add(trimmed); return trimmed; }
       const poolKey = kindOrSex === "dog" ? "dog" : (kindOrSex === "F" ? "humanF" : "humanM");
       const basePool = NAME_POOLS[poolKey];
       const unused = basePool.filter((n) => !s.usedNames.has(n));
-      if (unused.length) {
-        const picked = unused[Math.floor(Math.random() * unused.length)];
-        s.usedNames.add(picked);
-        return picked;
-      }
+      if (unused.length) { const picked = unused[Math.floor(Math.random() * unused.length)]; s.usedNames.add(picked); return picked; }
       const parts = COMPOUND_PARTS[poolKey];
       for (let i = 0; i < 80; i++) {
         const cand = parts[Math.floor(Math.random() * parts.length)] +
@@ -453,7 +681,10 @@
       const eventsByResidentId = {};
       const prevBonds = { ...s.bonds };
       const env = getSeasonEnv(s);
-      const summary = { foodDelta: 0, waterDelta: env.mod.waterDelta, births: [], deaths: [], disaster: null, endingSignal: null };
+      const summary = {
+        foodDelta: 0, waterDelta: env.mod.waterDelta, births: [], deaths: [],
+        disaster: null, endingSignal: null, celebration: false
+      };
 
       const humansFine = s.residents.filter((r) => r.kind === "human" && r.health === "fine");
       const hunters = humansFine.filter((r) => r.role === "hunter");
@@ -470,7 +701,10 @@
       s.food = Math.max(0, s.food + netFood);
       s.water = Math.max(0, s.water + env.mod.waterDelta - Math.round(allHumans.length * 0.8));
       summary.foodDelta = netFood;
-      if (hunters.length && foodGain >= 14) addResidentEvent(eventsByResidentId, hunters[0].id, "hunt_big");
+      if (hunters.length && foodGain >= 14) {
+        addResidentEvent(eventsByResidentId, hunters[0].id, "hunt_big");
+        summary.celebration = true;
+      }
 
       const floodRisk = env.mod.floodRisk * (1 - Math.min(0.65, s.bonds.development * 0.0065));
       const beastRisk = env.mod.beastRisk * (1 - Math.min(0.6, s.bonds.military * 0.005 + dogs.length * 0.04));
@@ -484,6 +718,8 @@
         summary.disaster = "beast_attack";
         const hero = s.residents.find((r) => r.role === "guard" || r.kind === "dog");
         if (hero) addResidentEvent(eventsByResidentId, hero.id, "attack_hero");
+      } else if (s.rivalPower - s.bonds.military > 25 && Math.random() < 0.16) {
+        summary.disaster = "raid";
       }
 
       const cap = s.location === "mountain" ? env.maxPopCap + Math.floor(s.bonds.development * 0.2) : env.maxPopCap;
@@ -498,16 +734,14 @@
         s.residents.push(baby);
         summary.births.push(baby);
         addResidentEvent(eventsByResidentId, baby.id, "born");
+        summary.celebration = true;
       }
 
-      // 年齢・体調・死去
       const survivors = [];
       for (const p of s.residents) {
         if (s.seasonIndex % 4 === 3) {
           p.age += 1;
-          if (p.kind === "human") {
-            p.stage = p.age >= 60 ? "elder" : (p.age >= 15 ? "adult" : "child");
-          }
+          if (p.kind === "human") p.stage = p.age >= 60 ? "elder" : (p.age >= 15 ? "adult" : "child");
         }
         if (actionType === "care" && p.health !== "fine") p.health = "fine";
         else if (s.food <= 0 && p.kind === "human" && Math.random() < 0.25) p.health = "sick";
@@ -523,8 +757,7 @@
       }
       s.residents = survivors;
 
-      // キズナ更新
-      const nextBonds = {
+      s.bonds = {
         population: clampBond(prevBonds.population * 0.7 + Math.min(100, s.residents.length * 1.4) * 0.3),
         military: clampBond(prevBonds.military + (actionType === "fortify" ? 4 : -0.5)),
         diplomacy: clampBond(prevBonds.diplomacy + (actionType === "trade_or_talk" ? 5 : -0.5)),
@@ -533,7 +766,6 @@
         medical: clampBond(prevBonds.medical + (actionType === "care" ? 4 : -0.5)),
         virtue: clampBond(prevBonds.virtue + summary.births.length * 2 - summary.deaths.length * 2.5 - (s.food <= 0 ? 4 : 0))
       };
-      s.bonds = nextBonds;
       s.rivalPower = Math.min(120, s.rivalPower + 1.2);
       s.seasonIndex += 1;
 
@@ -572,18 +804,18 @@
 
     function playSfx(type = "click") {
       if (document.getElementById("sfx-mode").value !== "on") return;
-      audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)();
+      bgmEngine.ensureCtx();
       const osc = audioCtx.createOscillator();
       const gain = audioCtx.createGain();
-      osc.type = type === "warn" ? "triangle" : "sine";
-      osc.frequency.value = type === "warn" ? 260 : 520;
+      osc.type = type === "warn" ? "sawtooth" : (type === "celebration" ? "triangle" : "sine");
+      osc.frequency.value = type === "warn" ? 190 : (type === "celebration" ? 660 : 520);
       gain.gain.value = 0.06;
       osc.connect(gain).connect(audioCtx.destination);
       osc.start();
-      osc.stop(audioCtx.currentTime + 0.12);
+      osc.stop(audioCtx.currentTime + 0.14);
     }
 
-    function updateCurrentLog(text, isWarning = false) {
+    function updateCurrentLog(text, tone = "normal") {
       const el = document.getElementById("current-log");
       const hist = document.getElementById("history-log");
       const prev = el.textContent.trim();
@@ -594,7 +826,8 @@
         while (hist.children.length > 20) hist.removeChild(hist.lastElementChild);
       }
       el.textContent = text;
-      el.classList.toggle("warning", isWarning);
+      el.classList.toggle("warning", tone === "warning");
+      el.classList.toggle("celebration", tone === "celebration");
       speakText(text);
     }
 
@@ -613,7 +846,6 @@
         li.textContent = `${BOND_LABELS[k]}：${state.bonds[k]}`;
         bondsEl.appendChild(li);
       }
-
       renderRoster();
     }
 
@@ -657,13 +889,9 @@
       state = {
         location: document.getElementById("location-select").value,
         goal: document.getElementById("goal-select").value,
-        seasonIndex: 0,
-        food: 40,
-        water: 35,
-        rivalPower: 28,
+        seasonIndex: 0, food: 40, water: 35, rivalPower: 28,
         bonds: { population: 12, military: 15, diplomacy: 12, development: 12, foodSelfSufficiency: 40, medical: 25, virtue: 45 },
-        recentFeatured: {},
-        residents: []
+        recentFeatured: {}, residents: []
       };
       state.residents = createInitialResidents(state, inputNames);
       document.getElementById("setup-section").classList.add("hidden");
@@ -672,10 +900,9 @@
       document.getElementById("restart-btn").classList.add("hidden");
       document.querySelectorAll("#action-buttons button[data-action]").forEach((b) => (b.disabled = false));
       const startText = `1年目春、${LOCATION_LABELS[state.location]}の集落。家族6名と犬1匹で暮らしが始まりました。`;
-      document.getElementById("current-log").textContent = startText;
-      document.getElementById("current-log").classList.remove("warning");
-      speakText(startText);
+      updateCurrentLog(startText, "normal");
       playSfx("click");
+      bgmEngine.applyModeSetting("peace");
       renderUI();
     });
 
@@ -686,9 +913,16 @@
         const res = stepSeason(state, btn.dataset.action);
         const text = buildSeasonLogText({ year: yearBefore, ...res });
         const sig = res.summary.endingSignal;
-        const isWarn = Boolean(sig);
-        updateCurrentLog(text, isWarn);
-        playSfx(res.summary.disaster || isWarn ? "warn" : "click");
+        const isCrisis = Boolean(res.summary.disaster) || ["merged", "merged_warning", "collapsed", "collapsed_warning"].includes(sig);
+        const isVictory = ["victory_survive", "victory_pop"].includes(sig);
+        const isCelebration = !isCrisis && (res.summary.celebration || isVictory);
+
+        const tone = isCrisis ? "warning" : (isCelebration ? "celebration" : "normal");
+        const autoTrack = isCrisis ? "crisis" : (isCelebration ? "celebration" : "peace");
+
+        updateCurrentLog(text, tone);
+        playSfx(isCrisis ? "warn" : (isCelebration ? "celebration" : "click"));
+        bgmEngine.applyModeSetting(autoTrack);
         renderUI();
 
         if (["merged", "collapsed", "victory_survive", "victory_pop"].includes(sig)) {
@@ -701,6 +935,7 @@
     document.getElementById("restart-btn").addEventListener("click", () => {
       document.getElementById("game-area").classList.add("hidden");
       document.getElementById("setup-section").classList.remove("hidden");
+      bgmEngine.setTrack("off");
     });
 
     document.getElementById("filter-stage").addEventListener("change", renderRoster);
@@ -711,23 +946,13 @@
       renderRoster();
     });
 
-    document.getElementById("bgm-mode").addEventListener("change", (e) => {
-      if (bgmTimer) { clearInterval(bgmTimer); bgmTimer = null; }
-      if (e.target.value === "on") {
-        bgmTimer = setInterval(() => {
-          if (document.getElementById("sfx-mode").value !== "on") return;
-          try {
-            audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)();
-            const osc = audioCtx.createOscillator();
-            const g = audioCtx.createGain();
-            osc.type = "sine";
-            osc.frequency.value = 196;
-            g.gain.value = 0.015;
-            osc.connect(g).connect(audioCtx.destination);
-            osc.start();
-            osc.stop(audioCtx.currentTime + 0.6);
-          } catch (_) {}
-        }, 4500);
+    document.getElementById("bgm-mode").addEventListener("change", () => {
+      bgmEngine.applyModeSetting(bgmEngine.currentTrack === "off" ? "peace" : bgmEngine.currentTrack);
+    });
+    document.getElementById("bgm-volume").addEventListener("input", () => {
+      if (audioCtx && bgmEngine.masterGain) {
+        const vol = parseFloat(document.getElementById("bgm-volume").value) || 0;
+        bgmEngine.masterGain.gain.setTargetAtTime(vol * 0.35, audioCtx.currentTime, 0.05);
       }
     });
   </script>
