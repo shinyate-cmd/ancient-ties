@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>集落のキズナ — セーブ・助言・備蓄浄化対応版</title>
+  <title>集落のキズナ — タイトル独立・3画面遷移版</title>
   <style>
     :root {
       --bg: #000000;
@@ -39,8 +39,8 @@
       margin-bottom: 14px;
     }
     h1, h2 { margin: 0 0 8px; line-height: 1.35; color: var(--ink); }
-    h1 { font-size: 1.45rem; }
-    h2 { font-size: 1.18rem; }
+    h1 { font-size: 1.6rem; }
+    h2 { font-size: 1.2rem; }
     p, li, summary { color: var(--ink); }
     .muted { color: var(--muted); }
     .grid-2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 10px 14px; }
@@ -52,7 +52,7 @@
     button { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); cursor: pointer; font-weight: 700; }
     button:disabled { opacity: 0.45; cursor: not-allowed; }
     button.secondary { background: var(--accent-soft); color: var(--ink); border-color: var(--border); }
-    button:focus-visible, input:focus-visible, select:focus-visible, summary:focus-visible {
+    button:focus-visible, input:focus-visible, select:focus-visible, summary:focus-visible, h1:focus-visible, h2:focus-visible {
       outline: 4px solid var(--focus); outline-offset: 2px;
     }
     .actions { display: flex; flex-wrap: wrap; gap: 8px; }
@@ -73,18 +73,84 @@
     .roster-list li { margin-bottom: 6px; }
     .hidden { display: none; }
     summary { cursor: pointer; font-weight: 700; }
+    .step-badge {
+      display: inline-block; padding: 2px 10px; border: 1px solid var(--focus);
+      border-radius: 999px; font-size: 0.9rem; margin-bottom: 8px; color: var(--focus);
+    }
   </style>
 </head>
 <body>
   <main>
-    <header>
-      <h1>集落のキズナ（セーブ・助言・備蓄浄化対応版）</h1>
-      <p class="muted">白黒反転・3種BGM・スクリーンリーダー対応のテキスト・シミュレーションです。</p>
-    </header>
+    <!-- 画面1：独立したタイトル画面 -->
+    <section id="title-section" aria-labelledby="title-heading">
+      <span class="step-badge">ステップ1 / タイトル</span>
+      <h1 id="title-heading" tabindex="-1">集落のキズナ</h1>
+      <p>
+        ひとつの家族と犬から始まり、四季を重ねながら集落を維持・発展させるテキストベースのシミュレーションゲームです。
+        川沿いや山間の立地特性、浄化と保存食のやりくり、他集落との外交や併合の緊張感を、画面上部のログ更新と音声で楽しめます。
+      </p>
+      <ul class="roster-list">
+        <li>操作はキーボードやスクリーンリーダー前提で整理し、ログは毎ターン上書きされます。</li>
+        <li>弱視の方も視認しやすい白黒反転（高コントラスト）配色を採用しています。</li>
+        <li>初期家族の名前のみ任意入力でき、以降の住民には重複しにくい名前が自動付与されます。</li>
+      </ul>
 
-    <!-- 開始前セットアップ -->
-    <section id="setup-section" aria-labelledby="setup-heading">
-      <h2 id="setup-heading">集落のはじまり（初期設定）</h2>
+      <section aria-labelledby="title-audio-heading" style="margin-top: 14px;">
+        <h2 id="title-audio-heading">音声・読み上げ設定</h2>
+        <div class="grid-2">
+          <div>
+            <label for="title-bgm-toggle">BGMオン・オフ</label>
+            <select id="title-bgm-toggle" data-sync="bgm-enabled">
+              <option value="on">オン</option>
+              <option value="off">オフ</option>
+            </select>
+          </div>
+          <div>
+            <label for="title-bgm-mode">BGM切替モード</label>
+            <select id="title-bgm-mode" data-sync="bgm-mode">
+              <option value="auto">自動（状況に合わせて切替）</option>
+              <option value="peace">平常時（フルート・バイオリン）</option>
+              <option value="crisis">危機・抗争・災害（コントラバス）</option>
+              <option value="celebration">祝い事・出産・豊作</option>
+            </select>
+          </div>
+          <div>
+            <label for="title-bgm-volume">BGM音量（0.0〜1.0）</label>
+            <input id="title-bgm-volume" data-sync="bgm-volume" type="range" min="0" max="1" step="0.05" value="0.45">
+          </div>
+          <div>
+            <label for="title-tts-mode">Web Speech API 音声読み上げ</label>
+            <select id="title-tts-mode" data-sync="tts-mode">
+              <option value="off">オフ（スクリーンリーダーに任せる）</option>
+              <option value="on">オン（ログ更新時に読み上げ）</option>
+            </select>
+          </div>
+          <div>
+            <label for="title-tts-rate">読み上げ速度（0.7〜1.6）</label>
+            <input id="title-tts-rate" data-sync="tts-rate" type="range" min="0.7" max="1.6" step="0.1" value="1.0">
+          </div>
+          <div>
+            <label for="title-sfx-mode">効果音・情景音（Web Audio API）</label>
+            <select id="title-sfx-mode" data-sync="sfx-mode">
+              <option value="on">オン</option>
+              <option value="off">オフ</option>
+            </select>
+          </div>
+        </div>
+        <p class="muted" style="margin: 10px 0 0;" id="title-bgm-status" role="status" aria-live="polite">現在のBGM：停止中</p>
+      </section>
+
+      <div class="actions" style="margin-top: 14px;">
+        <button type="button" id="to-setup-btn">初期設定へ進む</button>
+        <button type="button" id="title-load-btn" class="secondary">セーブデータから再開</button>
+      </div>
+      <p id="save-status-title" class="muted" role="status" aria-live="polite" style="margin: 8px 0 0;"></p>
+    </section>
+
+    <!-- 画面2：初期設定画面 -->
+    <section id="setup-section" class="hidden" aria-labelledby="setup-heading">
+      <span class="step-badge">ステップ2 / 初期設定</span>
+      <h2 id="setup-heading" tabindex="-1">集落のはじまり（初期設定）</h2>
       <div class="grid-2">
         <div>
           <label for="location-select">立地</label>
@@ -119,12 +185,21 @@
         <button type="button" id="start-btn">この条件で始める</button>
         <button type="button" id="setup-load-btn" class="secondary">セーブデータから再開</button>
         <button type="button" id="setup-delete-save-btn" class="secondary">セーブ削除</button>
+        <button type="button" id="back-to-title-btn" class="secondary">タイトルへ戻る</button>
       </div>
       <p id="save-status-setup" class="muted" role="status" aria-live="polite" style="margin: 8px 0 0;"></p>
     </section>
 
-    <!-- ゲーム本編 -->
+    <!-- 画面3：ゲーム本編 -->
     <div id="game-area" class="hidden">
+      <header>
+        <span class="step-badge">ステップ3 / 本編</span>
+        <h2 id="game-heading" tabindex="-1">集落のキズナ</h2>
+        <div class="actions">
+          <button type="button" id="game-to-title-btn" class="secondary">タイトルへ戻る</button>
+        </div>
+      </header>
+
       <!-- 1. ログ -->
       <section aria-labelledby="log-heading">
         <h2 id="log-heading">今期のようす</h2>
@@ -147,7 +222,7 @@
           <button type="button" data-action="care">休養・医療に力を入れる</button>
           <button type="button" id="save-btn" class="secondary">セーブする</button>
           <button type="button" id="load-btn" class="secondary">ロードする</button>
-          <button type="button" id="restart-btn" class="secondary hidden">最初からやり直す</button>
+          <button type="button" id="restart-btn" class="secondary hidden">初期設定からやり直す</button>
         </div>
         <p id="save-status-game" class="muted" role="status" aria-live="polite" style="margin: 8px 0 0;"></p>
       </section>
@@ -195,49 +270,53 @@
         <p id="roster-count" role="status" aria-live="polite" style="margin: 10px 0 4px;"></p>
         <ul id="roster-list" class="roster-list"></ul>
       </details>
-    </div>
 
-    <!-- 4. 最下段：BGM・効果音・読み上げ速度 -->
-    <section aria-labelledby="audio-heading">
-      <h2 id="audio-heading">音声・読み上げ設定</h2>
-      <div class="grid-2">
-        <div>
-          <label for="bgm-mode">BGM（状況連動・手動切替可）</label>
-          <select id="bgm-mode">
-            <option value="auto">自動（状況に合わせて切替）</option>
-            <option value="peace">平常時（フルート・バイオリン）</option>
-            <option value="crisis">危機・抗争・災害（コントラバス）</option>
-            <option value="celebration">祝い事・出産・豊作</option>
-            <option value="off">オフ</option>
-          </select>
+      <!-- 4. 最下段：BGM・効果音・読み上げ速度 -->
+      <section aria-labelledby="audio-heading">
+        <h2 id="audio-heading">音声・読み上げ設定</h2>
+        <div class="grid-2">
+          <div>
+            <label for="game-bgm-toggle">BGMオン・オフ</label>
+            <select id="game-bgm-toggle" data-sync="bgm-enabled">
+              <option value="on">オン</option>
+              <option value="off">オフ</option>
+            </select>
+          </div>
+          <div>
+            <label for="game-bgm-mode">BGM切替モード</label>
+            <select id="game-bgm-mode" data-sync="bgm-mode">
+              <option value="auto">自動（状況に合わせて切替）</option>
+              <option value="peace">平常時（フルート・バイオリン）</option>
+              <option value="crisis">危機・抗争・災害（コントラバス）</option>
+              <option value="celebration">祝い事・出産・豊作</option>
+            </select>
+          </div>
+          <div>
+            <label for="game-bgm-volume">BGM音量（0.0〜1.0）</label>
+            <input id="game-bgm-volume" data-sync="bgm-volume" type="range" min="0" max="1" step="0.05" value="0.45">
+          </div>
+          <div>
+            <label for="game-tts-mode">Web Speech API 読み上げ</label>
+            <select id="game-tts-mode" data-sync="tts-mode">
+              <option value="off">オフ（スクリーンリーダーに任せる）</option>
+              <option value="on">オン（ログ更新時に読み上げ）</option>
+            </select>
+          </div>
+          <div>
+            <label for="game-tts-rate">読み上げ速度（0.7〜1.6）</label>
+            <input id="game-tts-rate" data-sync="tts-rate" type="range" min="0.7" max="1.6" step="0.1" value="1.0">
+          </div>
+          <div>
+            <label for="game-sfx-mode">効果音・情景音（Web Audio API）</label>
+            <select id="game-sfx-mode" data-sync="sfx-mode">
+              <option value="on">オン</option>
+              <option value="off">オフ</option>
+            </select>
+          </div>
         </div>
-        <div>
-          <label for="bgm-volume">BGM音量（0.0〜1.0）</label>
-          <input id="bgm-volume" type="range" min="0" max="1" step="0.05" value="0.45">
-        </div>
-        <div>
-          <label for="tts-mode">Web Speech API 読み上げ</label>
-          <select id="tts-mode">
-            <option value="off">オフ（スクリーンリーダーに任せる）</option>
-            <option value="on">オン（ログ更新時に読み上げ）</option>
-          </select>
-        </div>
-        <div>
-          <label for="tts-rate">読み上げ速度（0.7〜1.6）</label>
-          <input id="tts-rate" type="range" min="0.7" max="1.6" step="0.1" value="1.0">
-        </div>
-        <div>
-          <label for="sfx-mode">効果音・情景音（Web Audio API）</label>
-          <select id="sfx-mode">
-            <option value="on">オン</option>
-            <option value="off">オフ</option>
-          </select>
-        </div>
-        <div>
-          <p class="muted" style="margin: 26px 0 0;" id="bgm-status" role="status" aria-live="polite">現在のBGM：停止中</p>
-        </div>
-      </div>
-    </section>
+        <p class="muted" style="margin: 10px 0 0;" id="game-bgm-status" role="status" aria-live="polite">現在のBGM：停止中</p>
+      </section>
+    </div>
   </main>
 
   <script>
@@ -322,7 +401,22 @@
     let state = null;
     let audioCtx = null;
 
-    // --- 3種BGMエンジン ---
+    const audioSettings = {
+      "bgm-enabled": "on",
+      "bgm-mode": "auto",
+      "bgm-volume": "0.45",
+      "tts-mode": "off",
+      "tts-rate": "1.0",
+      "sfx-mode": "on"
+    };
+
+    function syncAudioControls(key, value) {
+      audioSettings[key] = value;
+      document.querySelectorAll(`[data-sync="${key}"]`).forEach((el) => {
+        if (el.value !== value) el.value = value;
+      });
+    }
+
     const bgmEngine = {
       currentTrack: "off", stepIndex: 0, timerId: null, masterGain: null,
       ensureCtx() {
@@ -332,7 +426,7 @@
           this.masterGain = audioCtx.createGain();
           this.masterGain.connect(audioCtx.destination);
         }
-        const vol = parseFloat(document.getElementById("bgm-volume").value) || 0;
+        const vol = parseFloat(audioSettings["bgm-volume"]) || 0;
         this.masterGain.gain.setTargetAtTime(vol * 0.35, audioCtx.currentTime, 0.05);
       },
       playFlute(freq, duration, peakGain = 0.14) {
@@ -399,7 +493,9 @@
           crisis: "現在のBGM：危機・抗争・災害（コントラバス）",
           celebration: "現在のBGM：祝い事・出産・豊作"
         };
-        document.getElementById("bgm-status").textContent = labels[track] || labels.off;
+        const statusText = labels[track] || labels.off;
+        document.getElementById("title-bgm-status").textContent = statusText;
+        document.getElementById("game-bgm-status").textContent = statusText;
         if (track === "off") return;
         this.ensureCtx();
         const ms = track === "crisis" ? 680 : (track === "celebration" ? 720 : 950);
@@ -407,16 +503,15 @@
         this.timerId = setInterval(() => this.tick(), ms);
       },
       applyModeSetting(autoTrack = "peace") {
-        const mode = document.getElementById("bgm-mode").value;
-        if (mode === "off") this.setTrack("off");
-        else if (mode === "auto") this.setTrack(autoTrack);
+        if (audioSettings["bgm-enabled"] === "off") { this.setTrack("off"); return; }
+        const mode = audioSettings["bgm-mode"];
+        if (mode === "auto") this.setTrack(autoTrack);
         else this.setTrack(mode);
       }
     };
 
-    // --- 情景効果音（遊ぶ・笑う・犬の鳴き声・喧嘩） ---
     function playSceneSfx(kind) {
-      if (document.getElementById("sfx-mode").value !== "on") return;
+      if (audioSettings["sfx-mode"] !== "on") return;
       bgmEngine.ensureCtx();
       const now = audioCtx.currentTime;
       const tone = (type, f0, f1, dur, delay = 0, vol = 0.08) => {
@@ -430,23 +525,20 @@
         osc.connect(g).connect(audioCtx.destination);
         osc.start(now + delay); osc.stop(now + delay + dur + 0.02);
       };
-      if (kind === "bark") {
-        // 犬の鳴き声（キャン・ワン）
-        tone("triangle", 480, 620, 0.09, 0, 0.09);
-        tone("triangle", 420, 540, 0.11, 0.16, 0.09);
-      } else if (kind === "laugh") {
-        // 笑い声・遊ぶ声（軽快な上昇音列）
-        tone("sine", 520, 660, 0.09, 0, 0.07);
-        tone("sine", 620, 780, 0.09, 0.11, 0.07);
-        tone("sine", 700, 880, 0.12, 0.22, 0.07);
-      } else if (kind === "quarrel") {
-        // 喧嘩・衝突（ざらついた低中音のぶつかり）
-        tone("sawtooth", 240, 170, 0.14, 0, 0.08);
-        tone("sawtooth", 290, 200, 0.15, 0.14, 0.08);
-      } else if (kind === "warn") {
-        tone("sawtooth", 190, 130, 0.22, 0, 0.09);
-      } else {
-        tone("sine", 520, 520, 0.1, 0, 0.06);
+      if (kind === "bark") { tone("triangle", 480, 620, 0.09, 0, 0.09); tone("triangle", 420, 540, 0.11, 0.16, 0.09); }
+      else if (kind === "laugh") { tone("sine", 520, 660, 0.09, 0, 0.07); tone("sine", 620, 780, 0.09, 0.11, 0.07); tone("sine", 700, 880, 0.12, 0.22, 0.07); }
+      else if (kind === "quarrel") { tone("sawtooth", 240, 170, 0.14, 0, 0.08); tone("sawtooth", 290, 200, 0.15, 0.14, 0.08); }
+      else if (kind === "warn") { tone("sawtooth", 190, 130, 0.22, 0, 0.09); }
+      else { tone("sine", 520, 520, 0.1, 0, 0.06); }
+    }
+
+    function showScreen(screen, focusSelector) {
+      document.getElementById("title-section").classList.toggle("hidden", screen !== "title");
+      document.getElementById("setup-section").classList.toggle("hidden", screen !== "setup");
+      document.getElementById("game-area").classList.toggle("hidden", screen !== "game");
+      if (focusSelector) {
+        const target = document.querySelector(focusSelector);
+        if (target) target.focus();
       }
     }
 
@@ -537,26 +629,19 @@
       return picked.map((x) => x.person);
     }
 
-    function getPurificationRate(devBond) {
-      // 開発0で25%、開発100で85%（原水の一部しか飲めないバランス）
-      return Math.min(0.85, 0.25 + (devBond / 100) * 0.60);
-    }
+    function getPurificationRate(devBond) { return Math.min(0.85, 0.25 + (devBond / 100) * 0.60); }
 
     function consumeFoodWithPreservation(s, need) {
       let rem = need;
-      // 1. 期限が近い保存食から消費
       s.preservedFoodBatches.sort((a, b) => a.ttl - b.ttl);
       for (const batch of s.preservedFoodBatches) {
         if (rem <= 0) break;
         const take = Math.min(batch.amount, rem);
-        batch.amount -= take;
-        rem -= take;
+        batch.amount -= take; rem -= take;
       }
       s.preservedFoodBatches = s.preservedFoodBatches.filter((b) => b.amount > 0);
-      // 2. 生食から消費
       const fromFresh = Math.min(s.freshFood, rem);
-      s.freshFood -= fromFresh;
-      rem -= fromFresh;
+      s.freshFood -= fromFresh; rem -= fromFresh;
       return need - rem;
     }
 
@@ -578,15 +663,9 @@
       const name = elder ? elder.name : "長老";
       const pres = s.preservedFoodBatches.reduce((sum, b) => sum + b.amount, 0);
       const humans = s.residents.filter((r) => r.kind === "human").length;
-      if (s.cleanWater <= Math.max(4, humans)) {
-        return `${name}の助言：「飲料水が枯渇しかけておる。開発を進めて浄化率を高めるか、水汲みを意識せよ。」`;
-      }
-      if (s.freshFood + pres <= Math.max(5, humans * 2)) {
-        return `${name}の助言：「食糧が細っておる。狩り・採取を優先しつつ、保存食の枠を育てておけ。」`;
-      }
-      if (s.rivalPower - s.bonds.military >= 35) {
-        return `${name}の助言：「外からの視線が険しい。守りか外交で、併合の芽を摘んでおくのじゃ。」`;
-      }
+      if (s.cleanWater <= Math.max(4, humans)) return `${name}の助言：「飲料水が枯渇しかけておる。開発を進めて浄化率を高めるか、水汲みを意識せよ。」`;
+      if (s.freshFood + pres <= Math.max(5, humans * 2)) return `${name}の助言：「食糧が細っておる。狩り・採取を優先しつつ、保存食の枠を育てておけ。」`;
+      if (s.rivalPower - s.bonds.military >= 35) return `${name}の助言：「外からの視線が険しい。守りか外交で、併合の芽を摘んでおくのじゃ。」`;
       return `${name}の助言：「今のうちに開発と医療を厚くしておけば、次の季節の荒波も越えられよう。」`;
     }
 
@@ -607,14 +686,12 @@
         sceneSfx: "click", voiceLine: null, expiredFood: 0
       };
 
-      // 保存食の期限進行（開発が高いほど保存期間が延びる：基本2〜4季）
       const maxTtl = s.bonds.development >= 55 ? 4 : (s.bonds.development >= 25 ? 3 : 2);
       for (const b of s.preservedFoodBatches) b.ttl -= 1;
       const expired = s.preservedFoodBatches.filter((b) => b.ttl <= 0);
       summary.expiredFood = expired.reduce((sum, b) => sum + b.amount, 0);
       s.preservedFoodBatches = s.preservedFoodBatches.filter((b) => b.ttl > 0);
 
-      // 食料入手（ぎりぎりのバランス＋開発で保存食加工）
       const actionHuntBonus = actionType === "hunt" ? 1.25 : 1.0;
       const harvested = Math.round((hunters.length * 3.6 + gatherers.length * 2.8 + dogs.length * 1.5 + builders.length * 1.0 * env.mod.devMult) * env.mod.foodMult * actionHuntBonus);
       if (s.bonds.development >= 20 && harvested >= 6) {
@@ -622,25 +699,18 @@
         if (preserveAmt > 0) {
           s.preservedFoodBatches.push({ amount: preserveAmt, ttl: maxTtl });
           s.freshFood += harvested - preserveAmt;
-        } else {
-          s.freshFood += harvested;
-        }
-      } else {
-        s.freshFood += harvested;
-      }
+        } else { s.freshFood += harvested; }
+      } else { s.freshFood += harvested; }
       if (hunters.length && harvested >= 14) {
         addResidentEvent(eventsByResidentId, hunters[0].id, "hunt_big");
         summary.celebration = true;
       }
 
-      // 水の入手と浄化（原水の一部だけが飲料水になる）
       const rawGain = Math.max(2, env.mod.rawWaterGain + (actionType === "build_works" ? 3 : 0));
       const purifyRate = getPurificationRate(s.bonds.development);
       const purifiedGain = Math.floor(rawGain * purifyRate);
-      const prevClean = s.cleanWater;
       s.cleanWater += purifiedGain;
 
-      // 消費（食料・飲料水）
       const foodNeed = Math.max(4, Math.round(allHumans.length * 1.45));
       const waterNeed = Math.max(4, Math.round(allHumans.length * 1.55));
       const foodEaten = consumeFoodWithPreservation(s, foodNeed);
@@ -650,7 +720,6 @@
       summary.foodDelta = harvested - foodEaten - summary.expiredFood;
       summary.cleanWaterDelta = purifiedGain - waterDrunk;
 
-      // 災害・衝突
       const floodRisk = env.mod.floodRisk * (1 - Math.min(0.65, s.bonds.development * 0.0065));
       const beastRisk = env.mod.beastRisk * (1 - Math.min(0.6, s.bonds.military * 0.005 + dogs.length * 0.04));
       const roll = Math.random();
@@ -670,7 +739,6 @@
         summary.sceneSfx = "quarrel";
       }
 
-      // 出生
       const cap = s.location === "mountain" ? env.maxPopCap + Math.floor(s.bonds.development * 0.2) : env.maxPopCap;
       const totalFoodAfter = s.freshFood + s.preservedFoodBatches.reduce((sum, b) => sum + b.amount, 0);
       if (allHumans.length < cap && totalFoodAfter > 20 && s.cleanWater > 12 && Math.random() < 0.32) {
@@ -687,7 +755,6 @@
         if (!summary.disaster) summary.sceneSfx = "laugh";
       }
 
-      // 情景効果音（災害・出産がないときの日常音）
       if (!summary.disaster && summary.sceneSfx === "click") {
         const r = Math.random();
         if (r < 0.14 && dogs.length) summary.sceneSfx = "bark";
@@ -695,18 +762,12 @@
         else if (r < 0.36 && s.bonds.virtue < 35) summary.sceneSfx = "quarrel";
       }
 
-      // 村人の声（時折追加）
       if (Math.random() < 0.45) {
-        if (s.cleanWater <= 3 || totalFoodAfter <= 4) {
-          summary.voiceLine = VOICE_LINES.complaint[Math.floor(Math.random() * VOICE_LINES.complaint.length)];
-        } else if (summary.disaster) {
-          summary.voiceLine = VOICE_LINES.anxiety[Math.floor(Math.random() * VOICE_LINES.anxiety.length)];
-        } else if (summary.celebration || s.bonds.virtue >= 60) {
-          summary.voiceLine = VOICE_LINES.satisfaction[Math.floor(Math.random() * VOICE_LINES.satisfaction.length)];
-        }
+        if (s.cleanWater <= 3 || totalFoodAfter <= 4) summary.voiceLine = VOICE_LINES.complaint[Math.floor(Math.random() * VOICE_LINES.complaint.length)];
+        else if (summary.disaster) summary.voiceLine = VOICE_LINES.anxiety[Math.floor(Math.random() * VOICE_LINES.anxiety.length)];
+        else if (summary.celebration || s.bonds.virtue >= 60) summary.voiceLine = VOICE_LINES.satisfaction[Math.floor(Math.random() * VOICE_LINES.satisfaction.length)];
       }
 
-      // 年齢・体調・死去
       const survivors = [];
       for (const p of s.residents) {
         if (s.seasonIndex % 4 === 3) {
@@ -724,7 +785,6 @@
       }
       s.residents = survivors;
 
-      // キズナ更新
       s.bonds = {
         population: clampBond(prevBonds.population * 0.7 + Math.min(100, s.residents.length * 1.4) * 0.3),
         military: clampBond(prevBonds.military + (actionType === "fortify" ? 4 : -0.5)),
@@ -764,11 +824,11 @@
     }
 
     function speakText(text) {
-      if (document.getElementById("tts-mode").value !== "on" || !("speechSynthesis" in window)) return;
+      if (audioSettings["tts-mode"] !== "on" || !("speechSynthesis" in window)) return;
       window.speechSynthesis.cancel();
       const u = new SpeechSynthesisUtterance(text);
       u.lang = "ja-JP";
-      u.rate = parseFloat(document.getElementById("tts-rate").value) || 1.0;
+      u.rate = parseFloat(audioSettings["tts-rate"]) || 1.0;
       window.speechSynthesis.speak(u);
     }
 
@@ -836,7 +896,6 @@
       }
     }
 
-    // --- セーブ・ロード ---
     function saveGame() {
       if (!state) return;
       const historyTexts = Array.from(document.getElementById("history-log").children).map((li) => li.textContent);
@@ -856,6 +915,7 @@
       const raw = localStorage.getItem(SAVE_KEY);
       if (!raw) {
         const msg = "セーブデータが見つかりません。";
+        document.getElementById("save-status-title").textContent = msg;
         document.getElementById("save-status-setup").textContent = msg;
         document.getElementById("save-status-game").textContent = msg;
         return;
@@ -863,8 +923,7 @@
       const payload = JSON.parse(raw);
       state = { ...payload.state, usedNames: new Set(payload.state.usedNames || []) };
       state.preservedFoodBatches = state.preservedFoodBatches || [];
-      document.getElementById("setup-section").classList.add("hidden");
-      document.getElementById("game-area").classList.remove("hidden");
+      showScreen("game", "#game-heading");
       const hist = document.getElementById("history-log");
       hist.innerHTML = "";
       (payload.historyTexts || []).forEach((t) => {
@@ -883,9 +942,24 @@
     function deleteSave() {
       localStorage.removeItem(SAVE_KEY);
       const msg = "セーブデータを削除しました。";
+      document.getElementById("save-status-title").textContent = msg;
       document.getElementById("save-status-setup").textContent = msg;
       document.getElementById("save-status-game").textContent = msg;
     }
+
+    // 画面遷移イベント
+    document.getElementById("to-setup-btn").addEventListener("click", () => {
+      playSceneSfx("click");
+      showScreen("setup", "#setup-heading");
+    });
+    document.getElementById("back-to-title-btn").addEventListener("click", () => {
+      playSceneSfx("click");
+      showScreen("title", "#title-heading");
+    });
+    document.getElementById("game-to-title-btn").addEventListener("click", () => {
+      playSceneSfx("click");
+      showScreen("title", "#title-heading");
+    });
 
     document.getElementById("start-btn").addEventListener("click", () => {
       const inputNames = {
@@ -900,17 +974,12 @@
       state = {
         location: document.getElementById("location-select").value,
         goal: document.getElementById("goal-select").value,
-        seasonIndex: 0,
-        freshFood: 18,
-        preservedFoodBatches: [],
-        cleanWater: 12,
-        rivalPower: 28,
+        seasonIndex: 0, freshFood: 18, preservedFoodBatches: [], cleanWater: 12, rivalPower: 28,
         bonds: { population: 12, military: 15, diplomacy: 12, development: 12, foodSelfSufficiency: 40, medical: 25, virtue: 45 },
         recentFeatured: {}, residents: []
       };
       state.residents = createInitialResidents(state, inputNames);
-      document.getElementById("setup-section").classList.add("hidden");
-      document.getElementById("game-area").classList.remove("hidden");
+      showScreen("game", "#game-heading");
       document.getElementById("history-log").innerHTML = "";
       document.getElementById("restart-btn").classList.add("hidden");
       document.querySelectorAll("#action-buttons button[data-action]").forEach((b) => (b.disabled = false));
@@ -950,12 +1019,11 @@
     document.getElementById("save-btn").addEventListener("click", saveGame);
     document.getElementById("load-btn").addEventListener("click", loadGame);
     document.getElementById("setup-load-btn").addEventListener("click", loadGame);
+    document.getElementById("title-load-btn").addEventListener("click", loadGame);
     document.getElementById("setup-delete-save-btn").addEventListener("click", deleteSave);
 
     document.getElementById("restart-btn").addEventListener("click", () => {
-      document.getElementById("game-area").classList.add("hidden");
-      document.getElementById("setup-section").classList.remove("hidden");
-      bgmEngine.setTrack("off");
+      showScreen("setup", "#setup-heading");
     });
 
     document.getElementById("filter-stage").addEventListener("change", renderRoster);
@@ -966,14 +1034,20 @@
       renderRoster();
     });
 
-    document.getElementById("bgm-mode").addEventListener("change", () => {
-      bgmEngine.applyModeSetting(bgmEngine.currentTrack === "off" ? "peace" : bgmEngine.currentTrack);
-    });
-    document.getElementById("bgm-volume").addEventListener("input", () => {
-      if (audioCtx && bgmEngine.masterGain) {
-        const vol = parseFloat(document.getElementById("bgm-volume").value) || 0;
-        bgmEngine.masterGain.gain.setTargetAtTime(vol * 0.35, audioCtx.currentTime, 0.05);
-      }
+    // 音声設定の双方向同期
+    document.querySelectorAll("[data-sync]").forEach((el) => {
+      const handler = () => {
+        const key = el.dataset.sync;
+        syncAudioControls(key, el.value);
+        if (key === "bgm-enabled" || key === "bgm-mode") {
+          bgmEngine.applyModeSetting(bgmEngine.currentTrack === "off" ? "peace" : bgmEngine.currentTrack);
+        } else if (key === "bgm-volume" && audioCtx && bgmEngine.masterGain) {
+          const vol = parseFloat(audioSettings["bgm-volume"]) || 0;
+          bgmEngine.masterGain.gain.setTargetAtTime(vol * 0.35, audioCtx.currentTime, 0.05);
+        }
+      };
+      el.addEventListener("change", handler);
+      if (el.type === "range") el.addEventListener("input", handler);
     });
   </script>
 </body>
