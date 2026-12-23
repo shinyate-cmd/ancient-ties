@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>集落のキズナ — 最新版（見込み表示・3画面遷移・白黒反転）</title>
+  <title>集落のキズナ — 最新版（発展フェーズ・見込み表示・3画面遷移）</title>
   <style>
     :root {
       --bg: #000000;
@@ -75,6 +75,10 @@
     .forecast-box.abundant {
       border-color: var(--good-border); background: var(--good-bg); color: #dcfce7;
     }
+    .phase-line {
+      margin: 6px 0 8px; padding: 8px 10px; border: 1px solid var(--border); border-radius: 6px;
+      background: #000000; font-size: 0.96rem;
+    }
     .alloc-list { display: grid; gap: 8px; margin: 10px 0 12px; }
     .alloc-row {
       display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center;
@@ -108,7 +112,7 @@
       <h1 id="title-heading" tabindex="-1">集落のキズナ</h1>
       <p>
         ひとつの家族と犬から始まり、四季を重ねながら集落を維持・発展させるテキストベースのシミュレーションゲームです。
-        限られた人員を7つの行動に配分し、原水の浄化や期限付き保存食のやりくり、他集落との外交・併合の緊張感を楽しみます。
+        序盤は生存（食糧・水・災害・野獣）、中盤は過密による疫病と土地問題、後半は乱獲・内紛・他部族との抗争へと課題が変化します。
       </p>
       <ul class="roster-list">
         <li>操作はキーボードやスクリーンリーダー前提で整理し、ログは毎ターン上書きされます。</li>
@@ -260,7 +264,8 @@
       <!-- 3. 集落のキズナと現状 -->
       <section aria-labelledby="bonds-heading">
         <h2 id="bonds-heading">集落のキズナと現状</h2>
-        <p id="status-summary" style="margin: 0 0 8px;"></p>
+        <p id="status-summary" style="margin: 0 0 6px;"></p>
+        <p id="phase-summary" class="phase-line"></p>
         <ul id="bonds-list" class="bonds-list"></ul>
       </section>
 
@@ -350,10 +355,15 @@
   </main>
 
   <script>
-    const SAVE_KEY = "kizuna_village_save_v3";
+    const SAVE_KEY = "kizuna_village_save_v4";
     const SEASONS = ["spring", "summer", "autumn", "winter"];
     const SEASON_LABELS = { spring: "春", summer: "夏", autumn: "秋", winter: "冬" };
     const LOCATION_LABELS = { river: "川沿い", mountain: "山間" };
+    const PHASE_LABELS = {
+      early: "序盤（生存期）",
+      mid: "中盤（拡大・過密期）",
+      late: "後半（成熟・相克期）"
+    };
     const BOND_KEYS = ["population", "military", "diplomacy", "development", "foodSelfSufficiency", "medical", "virtue"];
     const BOND_LABELS = {
       population: "人口", military: "軍事", diplomacy: "外交", development: "開発",
@@ -370,18 +380,21 @@
       calm: "穏やか", herb_eye: "薬草の知識", scout: "索敵上手"
     };
     const ALLOC_DEFS = [
-      { key: "hunt", label: "狩り・採集", desc: "食糧と水が数%増加（環境・季節による誤差あり）" },
+      { key: "hunt", label: "狩り・採集", desc: "食糧と水が数%増加（乱獲や季節による誤差あり）" },
       { key: "water", label: "治水作業", desc: "水の確保率・浄化率が数%上昇（環境による誤差あり）" },
-      { key: "dev", label: "開発", desc: "開発・医療が数%増加（環境による誤差あり）" },
+      { key: "dev", label: "開発", desc: "開発・医療が数%増加し、土地の逼迫を緩和" },
       { key: "process", label: "加工", desc: "食糧自給が数%上昇、生食を期限付き保存食に変換" },
-      { key: "guard", label: "見張り・見守り", desc: "他部族・野獣の襲来リスク軽減、軍事が数%上昇" },
-      { key: "diplomacy", label: "近隣と交流・外交", desc: "外交・開発効率上昇、交易で補給・余剰時は援助（人材交流あり）" },
-      { key: "rest", label: "休養", desc: "怪我や病気の人員を休ませて回復を図る" }
+      { key: "guard", label: "見張り・見守り", desc: "野獣・他部族の襲来リスクと権力争いを抑え、軍事上昇" },
+      { key: "diplomacy", label: "近隣と交流・外交", desc: "外交・開発効率上昇、交易・援助・人材交流・土地緊張の緩和" },
+      { key: "rest", label: "休養", desc: "怪我や病気の人員を休ませて回復を図る（疫病対策にも有効）" }
     ];
     const DISASTER_TEXT = {
       flood: "大雨で川が氾濫し、備蓄や生活に被害が出ました。",
       beast_attack: "野生の獣が襲来し、集落が緊張に包まれました。",
-      raid: "他の集落と衝突し、警戒態勢を強いられました。"
+      epidemic: "疫病が集落内で広がり、体調を崩す人が出ました。",
+      land_dispute: "人口増で土地が手狭になり、区画や住まいの調整に追われました。",
+      faction_conflict: "集落内で土地や権力を巡る争いが起き、結束が揺らぎました。",
+      raid: "周辺の他部族と対立し、抗争による警戒態勢を強いられました。"
     };
     const EVENT_PHRASES = {
       died: "別れを惜しまれた", born: "新しく誕生した", joined: "交流で合流した",
@@ -418,7 +431,7 @@
       ],
       anxiety: [
         "「奥の森から気配がする。今夜は見張りを増やそう」と囁き合っています。",
-        "「川の水位が上がってきた。堤防は持つだろうか」と不安が広がっています。"
+        "「人が増えて土地が狭くなってきた。誰がどこを使うか揉めなければいいが」と不安が広がっています。"
       ],
       satisfaction: [
         "「温かい汁と干した木の実があるだけで、生き延びられる気がする」と笑い声が起きました。",
@@ -583,6 +596,13 @@
     }
 
     function clampBond(v) { return Math.max(0, Math.min(100, Math.round(v))); }
+    function getDevelopmentPhase(s) {
+      const humans = s.residents.filter((r) => r.kind === "human").length;
+      const year = Math.floor(s.seasonIndex / 4) + 1;
+      if (humans >= 35 || year >= 8) return "late";
+      if (humans >= 15 || year >= 4) return "mid";
+      return "early";
+    }
     function getSeasonEnv(s) {
       const seasonKey = SEASONS[s.seasonIndex % 4];
       return { location: s.location, seasonKey, mod: ENV_MODIFIERS[s.location][seasonKey], maxPopCap: ENV_MODIFIERS[s.location].maxPopCap };
@@ -729,7 +749,8 @@
       const procPeople = alloc.process || 0;
       const dipPeople = alloc.diplomacy || 0;
 
-      const huntMult = (1 + huntPeople * 0.06) * env.mod.foodMult;
+      const overhuntPenalty = 1 - Math.min(0.45, (s.overhuntFactor || 0) * 0.0045);
+      const huntMult = (1 + huntPeople * 0.06) * env.mod.foodMult * overhuntPenalty;
       const harvested = Math.round((huntPeople * 4.2 + dogs.length * 1.8 + 1.5) * huntMult);
       const expiringSoon = s.preservedFoodBatches.filter((b) => b.ttl <= 1).reduce((sum, b) => sum + b.amount, 0);
       const foodNeed = Math.max(4, Math.round(allHumans.length * 1.25));
@@ -758,7 +779,12 @@
 
       const foodLabel = toLevel(foodNet, totalFoodNow, foodNeed);
       const waterLabel = toLevel(waterNet, s.cleanWater, waterNeed);
-      const warnNote = expiringSoon > 0 ? "（保存食の期限切れ注意）" : "";
+      const notes = [];
+      if (expiringSoon > 0) notes.push("保存食の期限切れ注意");
+      if ((s.overhuntFactor || 0) >= 35) notes.push("乱獲気味");
+      if ((s.epidemicRisk || 0) >= 55) notes.push("疫病注意");
+      if ((s.factionTension || 0) >= 50) notes.push("内紛の気配");
+      const warnNote = notes.length ? `（${notes.join("・")}）` : "";
 
       return {
         foodLabel,
@@ -783,28 +809,37 @@
     function buildElderAdvice(s) {
       const elder = s.residents.find((r) => r.role === "elder_advisor" || r.stage === "elder");
       const name = elder ? elder.name : "長老";
+      const phase = getDevelopmentPhase(s);
       const pres = s.preservedFoodBatches.reduce((sum, b) => sum + b.amount, 0);
       const humans = s.residents.filter((r) => r.kind === "human").length;
       const sick = s.residents.filter((r) => r.kind === "human" && r.health !== "fine").length;
-      if (sick > 0) return `${name}の助言：「体調を崩した者がおる。休養に人数を割けば、次の季には戻ってこよう。」`;
+
+      if (sick > 0) return `${name}の助言：「体調を崩した者がおる。休養に人数を割けば、疫病の広がりも抑えられよう。」`;
+      if (phase === "late" && s.overhuntFactor >= 40) return `${name}の助言：「狩り場が痩せておる。加工と外交でしのぎ、しばらく狩りを控えよ。」`;
+      if (phase === "late" && s.factionTension >= 45) return `${name}の助言：「土地や権力を巡り不穏な空気じゃ。外交や見張り、徳を重んじてまとめよ。」`;
+      if (phase === "mid" && s.landPressure >= 45) return `${name}の助言：「人が増えて土地が手狭じゃ。開発を進め、疫病にも備えておけ。」`;
       if (s.cleanWater <= Math.max(4, humans)) return `${name}の助言：「飲料水が細い。治水作業と開発に人を分けて、浄化率を上げるのじゃ。」`;
       if (s.freshFood + pres <= Math.max(6, humans * 2)) return `${name}の助言：「食糧が心許ない。狩り・採集を厚くしつつ、余裕が出たら加工で保存食を作れ。」`;
       if (s.rivalPower - s.bonds.military >= 35) return `${name}の助言：「外からの視線が険しい。見張りと外交に人を配って備えるのじゃ。」`;
-      return `${name}の助言：「今は良い流れじゃ。開発・加工・外交へ少しずつ人を回し、蓄えを厚くせよ。」`;
+      return `${name}の助言：「今は良い流れじゃ。開発・加工・外交へ少しずつ人を回し、次の時代へ備えよ。」`;
     }
 
     function stepSeason(s, alloc) {
       const eventsByResidentId = {};
       const prevBonds = { ...s.bonds };
       const env = getSeasonEnv(s);
+      const phase = getDevelopmentPhase(s);
       const allHumans = s.residents.filter((r) => r.kind === "human");
+      const humansCount = allHumans.length;
       const dogs = s.residents.filter((r) => r.kind === "dog" && r.health !== "sick");
 
       const summary = {
+        phase,
         foodDelta: 0, cleanWaterDelta: 0, births: [], deaths: [], joined: [],
         disaster: null, endingSignal: null, celebration: false,
         sceneSfx: "click", voiceLine: null, expiredFood: 0,
-        processedFood: 0, diplomacyNote: "", healedCount: 0
+        processedFood: 0, diplomacyNote: "", healedCount: 0,
+        phaseEventNote: ""
       };
 
       const variance = () => 0.9 + Math.random() * 0.22;
@@ -814,8 +849,47 @@
       summary.expiredFood = expired.reduce((sum, b) => sum + b.amount, 0);
       s.preservedFoodBatches = s.preservedFoodBatches.filter((b) => b.ttl > 0);
 
+      // 1. 発展フェーズ別の圧力更新
       const huntPeople = alloc.hunt || 0;
-      const huntMult = (1 + huntPeople * 0.06) * env.mod.foodMult * variance();
+      const waterPeople = alloc.water || 0;
+      const devPeople = alloc.dev || 0;
+      const procPeople = alloc.process || 0;
+      const guardPeople = alloc.guard || 0;
+      const dipPeople = alloc.diplomacy || 0;
+      const restPeople = alloc.rest || 0;
+
+      // 土地の逼迫度（中盤以降に顕在化）
+      const landDelta = phase === "early"
+        ? -2
+        : (humansCount * 0.22 - devPeople * 1.8 - dipPeople * 0.9);
+      s.landPressure = clampBond((s.landPressure || 0) + landDelta);
+
+      // 疫病リスク（人口増で感染圧が上昇、医療・休養で低下）
+      const epDelta = (phase === "early" ? 2 : phase === "mid" ? 5 : 6)
+        + humansCount * 0.14
+        - s.bonds.medical * 0.09
+        - restPeople * 2.2;
+      s.epidemicRisk = clampBond((s.epidemicRisk || 0) + epDelta);
+
+      // 乱獲蓄積（後半・狩り偏重で上昇、狩りを控えると回復）
+      if (phase === "late" || huntPeople >= Math.max(4, Math.ceil(humansCount * 0.4))) {
+        const ohDelta = huntPeople * 2.4 - (phase === "late" ? 3.5 : 6) - procPeople * 1.2;
+        s.overhuntFactor = clampBond((s.overhuntFactor || 0) + ohDelta);
+      } else {
+        s.overhuntFactor = clampBond((s.overhuntFactor || 0) - 5);
+      }
+
+      // 集落内の権力・土地争いの火種（後半に顕在化）
+      if (phase === "late") {
+        const ftDelta = s.landPressure * 0.08 + (100 - s.bonds.virtue) * 0.06 - dipPeople * 1.5 - guardPeople * 1.2;
+        s.factionTension = clampBond((s.factionTension || 0) + ftDelta);
+      } else {
+        s.factionTension = clampBond((s.factionTension || 0) - 3);
+      }
+
+      // 2. 狩り・採集（乱獲ペナルティあり）
+      const overhuntPenalty = 1 - Math.min(0.45, s.overhuntFactor * 0.0045);
+      const huntMult = (1 + huntPeople * 0.06) * env.mod.foodMult * overhuntPenalty * variance();
       const harvested = Math.round((huntPeople * 4.2 + dogs.length * 1.8 + 1.5) * huntMult);
       s.freshFood += harvested;
       const huntWaterBonus = Math.round(huntPeople * 0.8 * variance());
@@ -825,7 +899,7 @@
         summary.celebration = true;
       }
 
-      const procPeople = alloc.process || 0;
+      // 3. 加工
       if (procPeople > 0 && s.freshFood > 0) {
         const convertCap = Math.min(s.freshFood, Math.round(procPeople * (4 + s.bonds.development * 0.05) * variance()));
         if (convertCap > 0) {
@@ -835,19 +909,18 @@
         }
       }
 
-      const waterPeople = alloc.water || 0;
-      const devPeople = alloc.dev || 0;
-      const dipPeople = alloc.diplomacy || 0;
+      // 4. 治水・水生成
       const rawWater = Math.max(3, Math.round((env.mod.rawWaterGain + huntWaterBonus + waterPeople * 4.5) * variance()));
       const effectivePurify = Math.min(0.92, getPurificationRate(s.bonds.development) + waterPeople * 0.04);
       const purifiedGain = Math.floor(rawWater * effectivePurify);
       s.cleanWater += purifiedGain;
 
+      // 5. 近隣と交流・外交
       let tradeFoodDelta = 0, tradeWaterDelta = 0;
       if (dipPeople > 0) {
         const totalFoodNow = s.freshFood + s.preservedFoodBatches.reduce((sum, b) => sum + b.amount, 0);
-        const needFood = Math.max(4, Math.round(allHumans.length * 1.25));
-        const needWater = Math.max(4, Math.round(allHumans.length * 1.25));
+        const needFood = Math.max(4, Math.round(humansCount * 1.25));
+        const needWater = Math.max(4, Math.round(humansCount * 1.25));
         if (totalFoodNow < needFood || s.cleanWater < needWater) {
           const gainF = totalFoodNow < needFood ? Math.round(dipPeople * 2.5 * variance()) : 0;
           const gainW = s.cleanWater < needWater ? Math.round(dipPeople * 2.5 * variance()) : 0;
@@ -861,7 +934,7 @@
           summary.celebration = true;
         }
         const cap = s.location === "mountain" ? env.maxPopCap + Math.floor(s.bonds.development * 0.2) : env.maxPopCap;
-        if (allHumans.length < cap && Math.random() < Math.min(0.45, dipPeople * 0.14)) {
+        if (humansCount < cap && Math.random() < Math.min(0.45, dipPeople * 0.14)) {
           const sex = Math.random() < 0.5 ? "F" : "M";
           const newcomer = {
             id: `r_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
@@ -876,8 +949,9 @@
         }
       }
 
-      const foodNeed = Math.max(4, Math.round(allHumans.length * 1.25));
-      const waterNeed = Math.max(4, Math.round(allHumans.length * 1.25));
+      // 6. 消費
+      const foodNeed = Math.max(4, Math.round(humansCount * 1.25));
+      const waterNeed = Math.max(4, Math.round(humansCount * 1.25));
       const foodEaten = consumeFoodWithPreservation(s, foodNeed);
       const waterDrunk = Math.min(s.cleanWater, waterNeed);
       s.cleanWater -= waterDrunk;
@@ -885,9 +959,15 @@
       summary.foodDelta = harvested + tradeFoodDelta - foodEaten - summary.expiredFood;
       summary.cleanWaterDelta = purifiedGain + tradeWaterDelta - waterDrunk;
 
-      const guardPeople = alloc.guard || 0;
-      const floodRisk = env.mod.floodRisk * (1 - Math.min(0.7, s.bonds.development * 0.006 + waterPeople * 0.05));
-      const beastRisk = env.mod.beastRisk * (1 - Math.min(0.75, s.bonds.military * 0.005 + guardPeople * 0.1 + dogs.length * 0.05));
+      // 7. 災害・課題イベント（フェーズに応じて重み変化）
+      const natureScale = phase === "early" ? 1.0 : (phase === "mid" ? 0.65 : 0.45);
+      const floodRisk = env.mod.floodRisk * natureScale * (1 - Math.min(0.7, s.bonds.development * 0.006 + waterPeople * 0.05));
+      const beastRisk = env.mod.beastRisk * natureScale * (1 - Math.min(0.75, s.bonds.military * 0.005 + guardPeople * 0.1 + dogs.length * 0.05));
+      const epRollRisk = (s.epidemicRisk / 100) * (phase === "early" ? 0.16 : 0.28);
+      const landRollRisk = phase === "mid" && s.landPressure >= 45 ? 0.18 : 0;
+      const factionRollRisk = phase === "late" && s.factionTension >= 45 ? 0.22 : 0;
+      const raidRollRisk = phase === "late" && (s.rivalPower - (s.bonds.military + guardPeople * 3 + s.bonds.diplomacy * 0.3) > 18) ? 0.22 : 0.06;
+
       const roll = Math.random();
       if (roll < floodRisk) {
         summary.disaster = "flood";
@@ -900,12 +980,36 @@
         const hero = s.residents.find((r) => r.role === "guard" || r.kind === "dog");
         if (hero) addResidentEvent(eventsByResidentId, hero.id, "attack_hero");
         summary.sceneSfx = dogs.length ? "bark" : "warn";
-      } else if (s.rivalPower - (s.bonds.military + guardPeople * 3) > 28 && Math.random() < 0.14) {
+      } else if (roll < floodRisk + beastRisk + epRollRisk) {
+        summary.disaster = "epidemic";
+        const spread = phase === "early" ? 1 : Math.min(3, Math.max(1, Math.floor(humansCount / 14)));
+        let infected = 0;
+        for (const p of s.residents) {
+          if (infected >= spread) break;
+          if (p.kind === "human" && p.health === "fine") { p.health = "sick"; infected++; }
+        }
+        s.epidemicRisk = clampBond(s.epidemicRisk - 18);
+        summary.phaseEventNote = `感染した${infected}名を休養させる必要があります。`;
+        summary.sceneSfx = "warn";
+      } else if (roll < floodRisk + beastRisk + epRollRisk + factionRollRisk) {
+        summary.disaster = "faction_conflict";
+        s.bonds.virtue = clampBond(s.bonds.virtue - 5);
+        s.factionTension = clampBond(s.factionTension - 16);
+        summary.sceneSfx = "quarrel";
+      } else if (roll < floodRisk + beastRisk + epRollRisk + factionRollRisk + raidRollRisk) {
         summary.disaster = "raid";
+        summary.sceneSfx = "quarrel";
+      } else if (Math.random() < landRollRisk) {
+        summary.disaster = "land_dispute";
         summary.sceneSfx = "quarrel";
       }
 
-      let healBudget = alloc.rest || 0;
+      if (phase === "late" && s.overhuntFactor >= 50 && !summary.phaseEventNote) {
+        summary.phaseEventNote = "乱獲の影響で獲物が減り始めています。";
+      }
+
+      // 8. 休養による回復
+      let healBudget = restPeople;
       for (const p of s.residents) {
         if (healBudget <= 0) break;
         if (p.kind === "human" && p.health !== "fine") {
@@ -913,6 +1017,7 @@
         }
       }
 
+      // 9. 出生
       const cap = s.location === "mountain" ? env.maxPopCap + Math.floor(s.bonds.development * 0.2) : env.maxPopCap;
       const totalFoodAfter = s.freshFood + s.preservedFoodBatches.reduce((sum, b) => sum + b.amount, 0);
       if (s.residents.filter((r) => r.kind === "human").length < cap && totalFoodAfter > 16 && s.cleanWater > 10 && Math.random() < 0.34) {
@@ -942,6 +1047,7 @@
         else if (summary.celebration || s.bonds.virtue >= 60) summary.voiceLine = VOICE_LINES.satisfaction[Math.floor(Math.random() * VOICE_LINES.satisfaction.length)];
       }
 
+      // 10. 年齢・体調・死去
       const survivors = [];
       for (const p of s.residents) {
         if (s.seasonIndex % 4 === 3) {
@@ -957,17 +1063,19 @@
       }
       s.residents = survivors;
 
+      // 11. キズナ更新（土地逼迫が高いと開発効率がわずかに低下）
+      const landDevMult = 1 - Math.min(0.3, s.landPressure * 0.003);
       const devBoostFromDip = dipPeople * 0.6;
       s.bonds = {
         population: clampBond(prevBonds.population * 0.7 + Math.min(100, s.residents.length * 1.4) * 0.3),
         military: clampBond(prevBonds.military + guardPeople * 1.8 - 0.5),
         diplomacy: clampBond(prevBonds.diplomacy + dipPeople * 2.4 + (tradeFoodDelta < 0 ? 3 : 0) - 0.4),
-        development: clampBond(prevBonds.development + (devPeople * 2.4 + devBoostFromDip) * env.mod.devMult - 0.3),
+        development: clampBond(prevBonds.development + (devPeople * 2.4 + devBoostFromDip) * env.mod.devMult * landDevMult - 0.3),
         foodSelfSufficiency: clampBond(prevBonds.foodSelfSufficiency + procPeople * 1.8 + (summary.foodDelta >= 0 ? 1.5 : -3)),
         medical: clampBond(prevBonds.medical + devPeople * 1.2 + summary.healedCount * 1.5 - 0.4),
-        virtue: clampBond(prevBonds.virtue + summary.births.length * 2 + (tradeFoodDelta < 0 ? 3 : 0) - summary.deaths.length * 2.5 - (totalFoodAfter <= 0 || s.cleanWater <= 0 ? 3 : 0))
+        virtue: clampBond(prevBonds.virtue + summary.births.length * 2 + (tradeFoodDelta < 0 ? 3 : 0) - summary.deaths.length * 2.5 - (summary.disaster === "faction_conflict" ? 4 : 0) - (totalFoodAfter <= 0 || s.cleanWater <= 0 ? 3 : 0))
       };
-      s.rivalPower = Math.min(120, s.rivalPower + 1.0);
+      s.rivalPower = Math.min(120, s.rivalPower + (phase === "late" ? 1.5 : 1.0));
       s.seasonIndex += 1;
 
       summary.endingSignal = evaluateEndingSignal(s);
@@ -984,6 +1092,7 @@
       if (summary.healedCount > 0) parts.push(`休養により${summary.healedCount}名が回復しました。`);
       if (summary.diplomacyNote) parts.push(summary.diplomacyNote);
       if (summary.disaster && DISASTER_TEXT[summary.disaster]) parts.push(DISASTER_TEXT[summary.disaster]);
+      if (summary.phaseEventNote) parts.push(summary.phaseEventNote);
       const isEnd = ["merged", "collapsed", "victory_survive", "victory_pop"].includes(summary.endingSignal);
       if (!isEnd && featured.length) {
         const names = featured.slice(0, 2).map((p) => {
@@ -1094,11 +1203,15 @@
       const dogs = state.residents.filter((r) => r.kind === "dog").length;
       const year = Math.floor(state.seasonIndex / 4) + 1;
       const season = SEASON_LABELS[SEASONS[state.seasonIndex % 4]];
+      const phase = getDevelopmentPhase(state);
       const pres = state.preservedFoodBatches.reduce((sum, b) => sum + b.amount, 0);
       const purifyPct = Math.round(getPurificationRate(state.bonds.development) * 100);
 
       document.getElementById("status-summary").textContent =
         `${year}年目${season} ／ 人口${humans}名・犬${dogs}匹 ／ 食糧：生食${state.freshFood}・保存食${pres} ／ 飲料水${state.cleanWater}（基本浄化率${purifyPct}%）`;
+
+      document.getElementById("phase-summary").textContent =
+        `時代：${PHASE_LABELS[phase]} ／ 土地逼迫：${state.landPressure || 0} ／ 疫病リスク：${state.epidemicRisk || 0} ／ 乱獲：${state.overhuntFactor || 0} ／ 内紛の火種：${state.factionTension || 0}`;
 
       const bondsEl = document.getElementById("bonds-list");
       bondsEl.innerHTML = "";
@@ -1165,7 +1278,11 @@
         return;
       }
       const payload = JSON.parse(raw);
-      state = { ...payload.state, usedNames: new Set(payload.state.usedNames || []) };
+      state = {
+        landPressure: 0, factionTension: 0, epidemicRisk: 0, overhuntFactor: 0,
+        ...payload.state,
+        usedNames: new Set(payload.state.usedNames || [])
+      };
       state.preservedFoodBatches = state.preservedFoodBatches || [];
       allocation = payload.allocation || { hunt: 2, water: 1, dev: 0, process: 0, guard: 1, diplomacy: 0, rest: 0 };
       showScreen("game", "#game-heading");
@@ -1208,6 +1325,7 @@
         location: document.getElementById("location-select").value,
         goal: document.getElementById("goal-select").value,
         seasonIndex: 0, freshFood: 26, preservedFoodBatches: [], cleanWater: 16, rivalPower: 26,
+        landPressure: 0, factionTension: 0, epidemicRisk: 8, overhuntFactor: 0,
         bonds: { population: 12, military: 15, diplomacy: 12, development: 14, foodSelfSufficiency: 40, medical: 25, virtue: 45 },
         recentFeatured: {}, residents: []
       };
