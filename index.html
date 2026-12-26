@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>太古の絆 — 10年ED後の「歴史を続ける」対応版</title>
+  <title>太古の絆 — 季節助言・音声再生・犬探索バランス修正版</title>
   <style>
     :root {
       --bg: #000000;
@@ -136,7 +136,7 @@
           </div>
           <div>
             <label for="title-bgm-volume">BGM音量（0.0〜1.0）</label>
-            <input id="title-bgm-volume" data-sync="bgm-volume" type="range" min="0" max="1" step="0.05" value="0.45">
+            <input id="title-bgm-volume" data-sync="bgm-volume" type="range" min="0" max="1" step="0.05" value="0.55">
           </div>
           <div>
             <label for="title-tts-mode">Web Speech API 音声読み上げ</label>
@@ -328,7 +328,7 @@
           </div>
           <div>
             <label for="game-bgm-volume">BGM音量（0.0〜1.0）</label>
-            <input id="game-bgm-volume" data-sync="bgm-volume" type="range" min="0" max="1" step="0.05" value="0.45">
+            <input id="game-bgm-volume" data-sync="bgm-volume" type="range" min="0" max="1" step="0.05" value="0.55">
           </div>
           <div>
             <label for="game-tts-mode">Web Speech API 読み上げ</label>
@@ -356,9 +356,15 @@
   </main>
 
   <script>
-    const SAVE_KEY = "kizuna_village_save_v9";
+    const SAVE_KEY = "kizuna_village_save_v10";
     const SEASONS = ["spring", "summer", "autumn", "winter"];
     const SEASON_LABELS = { spring: "春", summer: "夏", autumn: "秋", winter: "冬" };
+    const SEASON_PHRASE = {
+      spring: "春の陽気の中",
+      summer: "この酷暑の中",
+      autumn: "実りの秋",
+      winter: "この吹雪の季節"
+    };
     const LOCATION_LABELS = { river: "川沿い", mountain: "山間" };
     const PHASE_LABELS = { early: "序盤（生存期）", mid: "中盤（拡大・過密期）", late: "後半（成熟・相克期）" };
     const BOND_KEYS = ["military", "diplomacy", "development", "foodSelfSufficiency", "medical", "virtue"];
@@ -444,6 +450,12 @@
         winter: { floodRisk: 0.02, beastRisk: 0.24, devMult: 0.72, foodMult: 0.65, rawWaterGain: 6,  heatEvap: 0 }
       }
     };
+    const DOG_SCOUT_CHANCE = {
+      spring: { foodProb: 0.72, waterProb: 0.65, foodBase: 1, foodPerDog: 1, waterGain: 1 },
+      summer: { foodProb: 0.45, waterProb: 0.25, foodBase: 1, foodPerDog: 1, waterGain: 1 },
+      autumn: { foodProb: 0.80, waterProb: 0.55, foodBase: 2, foodPerDog: 1, waterGain: 1 },
+      winter: { foodProb: 0.30, waterProb: 0.22, foodBase: 1, foodPerDog: 0, waterGain: 1 }
+    };
     const NAME_POOLS = {
       humanM: ["レン","ソウタ","ハルト","ケイ","アキラ","リク","タクミ","ユウト","ダイキ","シン","ナオ","コウタ","シュン","カズマ","ヒロ","ケン","トモ","マサ","ヨシ","イツキ","ソラ","ミナト","アオイ","キョウ","リュウ","タケル","ジン","レオ","カイ","セイ","ゴロウ","テツ","ゲン","キチ","ノボル","ススム","ミノル","ワタル","アツシ","ヒカル","オサム","タダシ","カズヤ","ユウジ","ショウ","ダイ","ハヤト","イツオ","キヨシ","サトル"],
       humanF: ["ユイ","アヤ","ミオ","ハルカ","サクラ","ナナ","リン","メイ","ココロ","ヒナ","カナ","エミ","ユキ","マユ","ノア","スミレ","ツキ","ホノカ","アイ","カリン","ミサ","リオ","チカ","フウカ","アカリ","モモ","サラ","シオリ","レイ","キキ","ウメ","キク","ツバキ","サナ","ナギ","イロハ","コノハ","ユズ","リコ","ハヅキ","トキ","アザミ","スズ","ミドリ","カエデ","ノノ","ミク","ヒカリ","ルリ","アヤネ"],
@@ -465,7 +477,7 @@
     const audioSettings = {
       "bgm-enabled": "on",
       "bgm-mode": "auto",
-      "bgm-volume": "0.45",
+      "bgm-volume": "0.55",
       "tts-mode": "off",
       "tts-rate": "1.0",
       "sfx-mode": "on"
@@ -480,55 +492,69 @@
     function clamp0100(v) { return Math.max(0, Math.min(100, Math.round(v))); }
     function getStorageTier(devBond) { return STORAGE_TIERS.find((t) => devBond >= t.minDev) || STORAGE_TIERS[STORAGE_TIERS.length - 1]; }
 
+    async function ensureAudioReady() {
+      const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+      if (!AudioContextClass) return null;
+      if (!audioCtx) audioCtx = new AudioContextClass();
+      if (audioCtx.state === "suspended") {
+        try { await audioCtx.resume(); } catch (_) {}
+      }
+      if (!bgmEngine.masterGain) {
+        bgmEngine.masterGain = audioCtx.createGain();
+        bgmEngine.masterGain.connect(audioCtx.destination);
+      }
+      if (!ambientEngine.gainNode) {
+        ambientEngine.gainNode = audioCtx.createGain();
+        ambientEngine.gainNode.connect(audioCtx.destination);
+      }
+      const vol = Math.max(0, Math.min(1, parseFloat(audioSettings["bgm-volume"]) || 0));
+      bgmEngine.masterGain.gain.setTargetAtTime(vol * 0.45, audioCtx.currentTime, 0.04);
+      ambientEngine.gainNode.gain.setTargetAtTime(vol * 0.25, audioCtx.currentTime, 0.08);
+      return audioCtx;
+    }
+
     const ambientEngine = {
       currentSeason: "off", timerId: null, gainNode: null,
-      ensureGain() {
-        if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
-        if (audioCtx.state === "suspended") audioCtx.resume().catch(() => {});
-        if (!this.gainNode) { this.gainNode = audioCtx.createGain(); this.gainNode.connect(audioCtx.destination); }
-        const vol = parseFloat(audioSettings["bgm-volume"]) || 0;
-        this.gainNode.gain.setTargetAtTime(vol * 0.22, audioCtx.currentTime, 0.15);
-      },
-      playNoiseBand(freq, q, dur, peakGain = 0.08) {
+      playNoiseBand(freq, q, dur, peakGain = 0.09) {
         if (!audioCtx || !this.gainNode) return;
         const now = audioCtx.currentTime;
-        const len = Math.floor(audioCtx.sampleRate * dur);
+        const len = Math.max(1, Math.floor(audioCtx.sampleRate * dur));
         const buf = audioCtx.createBuffer(1, len, audioCtx.sampleRate);
         const ch = buf.getChannelData(0);
         for (let i = 0; i < len; i++) ch[i] = Math.random() * 2 - 1;
         const src = audioCtx.createBufferSource(); src.buffer = buf;
         const filter = audioCtx.createBiquadFilter(); filter.type = "bandpass"; filter.frequency.setValueAtTime(freq, now); filter.Q.setValueAtTime(q, now);
         const env = audioCtx.createGain();
-        env.gain.setValueAtTime(0.0001, now); env.gain.linearRampToValueAtTime(peakGain, now + dur * 0.35); env.gain.exponentialRampToValueAtTime(0.0001, now + dur);
+        env.gain.setValueAtTime(0.0005, now); env.gain.linearRampToValueAtTime(peakGain, now + dur * 0.35); env.gain.exponentialRampToValueAtTime(0.0005, now + dur);
         src.connect(filter).connect(env).connect(this.gainNode); src.start(now); src.stop(now + dur + 0.05);
       },
-      playChirp(f0, f1, dur, delay = 0, peakGain = 0.07) {
+      playChirp(f0, f1, dur, delay = 0, peakGain = 0.08) {
         if (!audioCtx || !this.gainNode) return;
         const now = audioCtx.currentTime + delay;
         const osc = audioCtx.createOscillator(), env = audioCtx.createGain();
         osc.type = "sine"; osc.frequency.setValueAtTime(f0, now); osc.frequency.exponentialRampToValueAtTime(f1, now + dur);
-        env.gain.setValueAtTime(0.0001, now); env.gain.linearRampToValueAtTime(peakGain, now + 0.02); env.gain.exponentialRampToValueAtTime(0.0001, now + dur);
+        env.gain.setValueAtTime(0.0005, now); env.gain.linearRampToValueAtTime(peakGain, now + 0.02); env.gain.exponentialRampToValueAtTime(0.0005, now + dur);
         osc.connect(env).connect(this.gainNode); osc.start(now); osc.stop(now + dur + 0.03);
       },
       tick() {
-        if (!audioCtx || this.currentSeason === "off") return;
+        if (!audioCtx || this.currentSeason === "off" || audioCtx.state !== "running") return;
         if (this.currentSeason === "spring") {
-          this.playNoiseBand(720, 1.4, 2.8, 0.06);
+          this.playNoiseBand(720, 1.4, 2.2, 0.06);
           if (Math.random() < 0.75) this.playChirp(1520, 2080, 0.14, 0.2, 0.06);
         } else if (this.currentSeason === "summer") {
-          this.playNoiseBand(4200, 3.2, 2.5, 0.07);
+          this.playNoiseBand(4200, 3.2, 2.0, 0.07);
         } else if (this.currentSeason === "autumn") {
-          this.playNoiseBand(640, 1.8, 2.7, 0.06);
-          if (Math.random() < 0.8) this.playChirp(3200, 3360, 0.12, 0.3, 0.045);
+          this.playNoiseBand(640, 1.8, 2.2, 0.06);
+          if (Math.random() < 0.8) this.playChirp(3200, 3360, 0.12, 0.3, 0.05);
         } else if (this.currentSeason === "winter") {
-          this.playNoiseBand(340, 1.0, 3.1, 0.11);
+          this.playNoiseBand(340, 1.0, 2.5, 0.11);
         }
       },
-      setSeason(seasonKey) {
+      async setSeason(seasonKey) {
         if (audioSettings["sfx-mode"] !== "on" || !seasonKey) { this.stop(); return; }
+        await ensureAudioReady();
         this.currentSeason = seasonKey;
         if (this.timerId) { clearInterval(this.timerId); this.timerId = null; }
-        this.ensureGain();
         const label = `現在の環境音：${SEASON_LABELS[seasonKey] || seasonKey}の気配（ループ再生中）`;
         document.getElementById("title-ambient-status").textContent = label;
         document.getElementById("game-ambient-status").textContent = label;
@@ -546,65 +572,57 @@
 
     const bgmEngine = {
       currentTrack: "off", stepIndex: 0, timerId: null, masterGain: null,
-      ensureCtx() {
-        if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
-        if (audioCtx.state === "suspended") audioCtx.resume().catch(() => {});
-        if (!this.masterGain) { this.masterGain = audioCtx.createGain(); this.masterGain.connect(audioCtx.destination); }
-        const vol = parseFloat(audioSettings["bgm-volume"]) || 0;
-        this.masterGain.gain.setTargetAtTime(vol * 0.35, audioCtx.currentTime, 0.05);
-        if (ambientEngine.gainNode) ambientEngine.gainNode.gain.setTargetAtTime(vol * 0.22, audioCtx.currentTime, 0.15);
-      },
-      playFlute(freq, duration, peakGain = 0.14) {
-        if (!freq || !audioCtx) return;
+      playFlute(freq, duration, peakGain = 0.18) {
+        if (!freq || !audioCtx || !this.masterGain) return;
         const now = audioCtx.currentTime;
         const osc = audioCtx.createOscillator(), env = audioCtx.createGain();
         osc.type = "sine"; osc.frequency.setValueAtTime(freq, now);
-        env.gain.setValueAtTime(0.0001, now); env.gain.linearRampToValueAtTime(peakGain, now + 0.12); env.gain.exponentialRampToValueAtTime(0.0001, now + duration);
+        env.gain.setValueAtTime(0.0005, now); env.gain.linearRampToValueAtTime(peakGain, now + 0.08); env.gain.exponentialRampToValueAtTime(0.0005, now + duration);
         osc.connect(env).connect(this.masterGain); osc.start(now); osc.stop(now + duration + 0.05);
       },
-      playViolin(freq, duration, peakGain = 0.09) {
-        if (!freq || !audioCtx) return;
+      playViolin(freq, duration, peakGain = 0.12) {
+        if (!freq || !audioCtx || !this.masterGain) return;
         const now = audioCtx.currentTime;
         const osc = audioCtx.createOscillator(), filter = audioCtx.createBiquadFilter(), env = audioCtx.createGain();
         osc.type = "sawtooth"; osc.frequency.setValueAtTime(freq, now);
         filter.type = "lowpass"; filter.frequency.setValueAtTime(freq * 2.1, now);
-        env.gain.setValueAtTime(0.0001, now); env.gain.linearRampToValueAtTime(peakGain, now + 0.16); env.gain.exponentialRampToValueAtTime(0.0001, now + duration);
+        env.gain.setValueAtTime(0.0005, now); env.gain.linearRampToValueAtTime(peakGain, now + 0.12); env.gain.exponentialRampToValueAtTime(0.0005, now + duration);
         osc.connect(filter).connect(env).connect(this.masterGain); osc.start(now); osc.stop(now + duration + 0.05);
       },
-      playContrabass(freq, duration, peakGain = 0.30) {
-        if (!freq || !audioCtx) return;
+      playContrabass(freq, duration, peakGain = 0.28) {
+        if (!freq || !audioCtx || !this.masterGain) return;
         const now = audioCtx.currentTime;
         const osc = audioCtx.createOscillator(), filter = audioCtx.createBiquadFilter(), env = audioCtx.createGain();
         osc.type = "triangle"; osc.frequency.setValueAtTime(freq, now);
-        filter.type = "lowpass"; filter.frequency.setValueAtTime(Math.max(120, freq * 2.2), now);
-        env.gain.setValueAtTime(0.0001, now); env.gain.linearRampToValueAtTime(peakGain, now + 0.06); env.gain.exponentialRampToValueAtTime(0.0001, now + duration);
+        filter.type = "lowpass"; filter.frequency.setValueAtTime(Math.max(140, freq * 2.2), now);
+        env.gain.setValueAtTime(0.0005, now); env.gain.linearRampToValueAtTime(peakGain, now + 0.05); env.gain.exponentialRampToValueAtTime(0.0005, now + duration);
         osc.connect(filter).connect(env).connect(this.masterGain); osc.start(now); osc.stop(now + duration + 0.05);
       },
       tick() {
-        if (!audioCtx || this.currentTrack === "off") return;
+        if (!audioCtx || this.currentTrack === "off" || audioCtx.state !== "running") return;
         const i = this.stepIndex++;
         if (this.currentTrack === "peace") {
           const mel = [587.33, 659.25, 739.99, 880.00, 739.99, 659.25, 587.33, 493.88];
-          this.playFlute(mel[i % mel.length], 1.25, 0.15);
-          if (i % 4 === 0) this.playViolin(293.66, 2.4, 0.09);
+          this.playFlute(mel[i % mel.length], 1.1, 0.18);
+          if (i % 4 === 0) this.playViolin(293.66, 2.0, 0.11);
         } else if (this.currentTrack === "crisis") {
           const storyBass = [73.42, 0, 73.42, 87.31, 73.42, 0, 65.41, 73.42, 61.74, 0, 73.42, 77.78, 82.41, 87.31, 73.42, 55.00];
           const storyLead = [0, 440.00, 0, 466.16, 0, 392.00, 0, 440.00, 0, 523.25, 587.33, 0, 523.25, 466.16, 440.00, 0];
           const idx = i % storyBass.length;
-          if (storyBass[idx]) this.playContrabass(storyBass[idx], 0.72, 0.32);
-          if (storyLead[idx]) this.playViolin(storyLead[idx], 0.56, 0.085);
+          if (storyBass[idx]) this.playContrabass(storyBass[idx], 0.65, 0.30);
+          if (storyLead[idx]) this.playViolin(storyLead[idx], 0.50, 0.10);
         } else if (this.currentTrack === "celebration") {
           const mel = [523.25, 659.25, 783.99, 1046.50, 880.00, 1046.50, 1174.66, 1046.50];
           const bass = [261.63, 392.00, 329.63, 392.00];
-          this.playFlute(mel[i % mel.length], 0.42, 0.14);
-          this.playContrabass(bass[i % bass.length], 0.36, 0.18);
+          this.playFlute(mel[i % mel.length], 0.40, 0.17);
+          this.playContrabass(bass[i % bass.length], 0.35, 0.20);
         } else if (this.currentTrack === "sad") {
           const elegy = [440.00, 392.00, 349.23, 329.63, 293.66, 329.63, 293.66, 0];
-          if (elegy[i % elegy.length]) this.playFlute(elegy[i % elegy.length], 1.7, 0.11);
-          if (i % 4 === 0) this.playContrabass(146.83, 2.2, 0.14);
+          if (elegy[i % elegy.length]) this.playFlute(elegy[i % elegy.length], 1.5, 0.14);
+          if (i % 4 === 0) this.playContrabass(146.83, 2.0, 0.16);
         }
       },
-      setTrack(track) {
+      async setTrack(track) {
         this.currentTrack = track; this.stepIndex = 0;
         if (this.timerId) { clearInterval(this.timerId); this.timerId = null; }
         const labels = {
@@ -618,56 +636,48 @@
         document.getElementById("title-bgm-status").textContent = statusText;
         document.getElementById("game-bgm-status").textContent = statusText;
         if (track === "off") return;
-        this.ensureCtx();
-        const ms = track === "celebration" ? 430 : (track === "crisis" ? 560 : (track === "sad" ? 1150 : 920));
+        await ensureAudioReady();
+        const ms = track === "celebration" ? 430 : (track === "crisis" ? 560 : (track === "sad" ? 1150 : 900));
         this.tick();
         this.timerId = setInterval(() => this.tick(), ms);
       },
-      applyModeSetting(autoTrack = "peace") {
-        if (audioSettings["bgm-enabled"] === "off") { this.setTrack("off"); return; }
+      async applyModeSetting(autoTrack = "peace") {
+        if (audioSettings["bgm-enabled"] === "off") { await this.setTrack("off"); return; }
         const mode = audioSettings["bgm-mode"];
-        if (mode === "auto") this.setTrack(autoTrack);
-        else this.setTrack(mode);
+        if (mode === "auto") await this.setTrack(autoTrack);
+        else await this.setTrack(mode);
       }
     };
 
-    function playCelebrationSfx() {
+    async function playCelebrationSfx() {
       if (audioSettings["sfx-mode"] !== "on") return;
-      bgmEngine.ensureCtx();
+      await ensureAudioReady();
       const now = audioCtx.currentTime;
       [0, 0.11, 0.22, 0.34].forEach((d, idx) => {
         const osc = audioCtx.createOscillator(), g = audioCtx.createGain();
         osc.type = "sine"; osc.frequency.setValueAtTime(540 + idx * 95, now + d); osc.frequency.exponentialRampToValueAtTime(760 + idx * 80, now + d + 0.08);
-        g.gain.setValueAtTime(0.0001, now + d); g.gain.linearRampToValueAtTime(0.08, now + d + 0.02); g.gain.exponentialRampToValueAtTime(0.0001, now + d + 0.09);
-        osc.connect(g).connect(audioCtx.destination); osc.start(now + d); osc.stop(now + d + 0.11);
+        g.gain.setValueAtTime(0.0005, now + d); g.gain.linearRampToValueAtTime(0.14, now + d + 0.02); g.gain.exponentialRampToValueAtTime(0.0005, now + d + 0.10);
+        osc.connect(g).connect(audioCtx.destination); osc.start(now + d); osc.stop(now + d + 0.12);
       });
-      [0.48, 0.66].forEach((d) => {
-        const osc = audioCtx.createOscillator(), g = audioCtx.createGain();
-        osc.type = "triangle"; osc.frequency.setValueAtTime(490, now + d); osc.frequency.exponentialRampToValueAtTime(660, now + d + 0.08);
-        g.gain.setValueAtTime(0.0001, now + d); g.gain.linearRampToValueAtTime(0.09, now + d + 0.02); g.gain.exponentialRampToValueAtTime(0.0001, now + d + 0.11);
-        osc.connect(g).connect(audioCtx.destination); osc.start(now + d); osc.stop(now + d + 0.13);
-      });
-      ambientEngine.playChirp(1650, 2240, 0.12, 0.85, 0.07);
-      [1.22, 1.32, 1.42, 1.52, 1.62].forEach((d) => ambientEngine.playNoiseBand(2200, 1.1, 0.06, 0.14));
     }
 
-    function playSceneSfx(kind) {
+    async function playSceneSfx(kind) {
       if (audioSettings["sfx-mode"] !== "on") return;
-      if (kind === "celebration") { playCelebrationSfx(); return; }
-      bgmEngine.ensureCtx();
+      if (kind === "celebration") { await playCelebrationSfx(); return; }
+      await ensureAudioReady();
       const now = audioCtx.currentTime;
-      const tone = (type, f0, f1, dur, delay = 0, vol = 0.08) => {
+      const tone = (type, f0, f1, dur, delay = 0, vol = 0.14) => {
         const osc = audioCtx.createOscillator(), g = audioCtx.createGain();
         osc.type = type; osc.frequency.setValueAtTime(f0, now + delay);
         if (f1) osc.frequency.exponentialRampToValueAtTime(f1, now + delay + dur);
-        g.gain.setValueAtTime(0.0001, now + delay); g.gain.linearRampToValueAtTime(vol, now + delay + 0.02); g.gain.exponentialRampToValueAtTime(0.0001, now + delay + dur);
-        osc.connect(g).connect(audioCtx.destination); osc.start(now + delay); osc.stop(now + delay + dur + 0.02);
+        g.gain.setValueAtTime(0.0005, now + delay); g.gain.linearRampToValueAtTime(vol, now + delay + 0.02); g.gain.exponentialRampToValueAtTime(0.0005, now + delay + dur);
+        osc.connect(g).connect(audioCtx.destination); osc.start(now + delay); osc.stop(now + delay + dur + 0.03);
       };
-      if (kind === "bark") { tone("triangle", 480, 620, 0.09, 0, 0.09); tone("triangle", 420, 540, 0.11, 0.16, 0.09); }
-      else if (kind === "quarrel") { tone("sawtooth", 240, 170, 0.14, 0, 0.08); }
-      else if (kind === "warn") { tone("sawtooth", 190, 130, 0.22, 0, 0.09); }
-      else if (kind === "sad") { tone("sine", 392, 329, 0.55, 0, 0.08); tone("sine", 329, 293, 0.75, 0.5, 0.07); }
-      else { tone("sine", 520, 520, 0.1, 0, 0.06); }
+      if (kind === "bark") { tone("triangle", 480, 620, 0.10, 0, 0.16); tone("triangle", 420, 540, 0.12, 0.16, 0.16); }
+      else if (kind === "quarrel") { tone("sawtooth", 240, 170, 0.15, 0, 0.14); }
+      else if (kind === "warn") { tone("sawtooth", 190, 130, 0.24, 0, 0.15); }
+      else if (kind === "sad") { tone("sine", 392, 329, 0.55, 0, 0.14); tone("sine", 329, 293, 0.75, 0.5, 0.12); }
+      else { tone("sine", 580, 660, 0.09, 0, 0.11); }
     }
 
     function setTurnControlsLocked(locked) {
@@ -829,7 +839,9 @@
       const huntPeople = alloc.hunt || 0, waterPeople = alloc.water || 0, procPeople = alloc.process || 0;
       const overhuntPenalty = 1 - Math.min(0.45, (s.overhuntFactor || 0) * 0.0045);
       const huntMult = (1 + huntPeople * 0.06) * env.mod.foodMult * overhuntPenalty;
-      const harvested = Math.round((huntPeople * 4.2 + dogs.length * 1.8 + 1.5) * huntMult);
+      const dogCfg = DOG_SCOUT_CHANCE[env.seasonKey];
+      const dogExpectedFood = dogs.length * dogCfg.foodProb * (dogCfg.foodBase + dogCfg.foodPerDog * 0.5);
+      const harvested = Math.round((huntPeople * 4.2 + dogExpectedFood + 1.5) * huntMult);
       const expiringSoon = s.preservedFoodBatches.filter((b) => b.ttl <= 1).reduce((sum, b) => sum + b.amount, 0);
       const foodNeed = Math.max(4, Math.round(allHumans.length * 1.25));
       let foodNet = harvested - foodNeed - expiringSoon;
@@ -873,12 +885,14 @@
       const elder = s.residents.find((r) => r.role === "elder_advisor" || r.stage === "elder");
       const name = elder ? elder.name : "長老";
       const seasonKey = SEASONS[s.seasonIndex % 4];
+      const phrase = SEASON_PHRASE[seasonKey];
       const sick = s.residents.filter((r) => r.kind === "human" && r.health !== "fine").length;
-      if (sick > 0) return `${name}の助言：「病や怪我人を放置すれば徳が下がる。休養に人を割いて守るのじゃ。」`;
-      if (s.factionTension >= 50) return `${name}の助言：「内紛の火種がくすぶっておる。見張りと徳を高める行いで鎮めよ。」`;
-      if (s.rivalTension >= 50) return `${name}の助言：「他部族との空気が険しい。徳を磨き、外交と見張りで備えるのじゃ。」`;
-      if (seasonKey === "spring" || seasonKey === "autumn") return `${name}の助言：「実りの季節じゃ。狩りや加工で器を満たし、夏と冬に備えよ。」`;
-      return `${name}の助言：「厳しい季節じゃが、蓄えた水と保存食、そして仲間の絆で凌げるぞ。」`;
+      if (sick > 0) return `${name}の助言：「${phrase}に病や怪我人を放置すれば徳が下がる。休養に人を割いて守るのじゃ。」`;
+      if (s.factionTension >= 50) return `${name}の助言：「${phrase}でも内紛の火種がくすぶっておる。見張りと徳を高める行いで鎮めよ。」`;
+      if (s.rivalTension >= 50) return `${name}の助言：「${phrase}じゃが他部族との空気が険しい。徳を磨き、外交と見張りで備えるのじゃ。」`;
+      if (seasonKey === "spring" || seasonKey === "autumn") return `${name}の助言：「${phrase}じゃ。狩りや加工で器を満たし、夏と冬に備えよ。」`;
+      if (seasonKey === "summer") return `${name}の助言：「${phrase}じゃ。水場と保存食を切らさず、お盆には先人の墓参りも忘れぬようにな。」`;
+      return `${name}の助言：「${phrase}じゃが、蓄えた水と保存食、そして仲間の絆で凌げるぞ。」`;
     }
 
     function stepSeason(s, alloc) {
@@ -925,12 +939,19 @@
       summary.expiredFood = expired.reduce((sum, b) => sum + b.amount, 0);
       s.preservedFoodBatches = s.preservedFoodBatches.filter((b) => b.ttl > 0);
 
+      // 犬の探索：季節ごとの確率・数値に下方調整
       if (dogs.length > 0) {
         const leadDog = dogs[0];
-        const foundFood = 2 + dogs.length * 2 + (env.seasonKey === "autumn" ? 3 : 0);
-        const foundWater = env.seasonKey === "summer" ? 1 : 2;
-        s.freshFood += foundFood; s.cleanWater += foundWater;
-        summary.dogScoutNote = `${leadDog.name}が木の実や水場を見つけ、食糧${foundFood}と水${foundWater}を案内しました。`;
+        const cfg = DOG_SCOUT_CHANCE[env.seasonKey];
+        const foundFood = Math.random() < cfg.foodProb ? (cfg.foodBase + dogs.length * cfg.foodPerDog) : 0;
+        const foundWater = Math.random() < cfg.waterProb ? cfg.waterGain : 0;
+        if (foundFood > 0 || foundWater > 0) {
+          s.freshFood += foundFood; s.cleanWater += foundWater;
+          const parts = [];
+          if (foundFood > 0) parts.push(`食糧${foundFood}`);
+          if (foundWater > 0) parts.push(`水${foundWater}`);
+          summary.dogScoutNote = `${leadDog.name}が探索し、${parts.join("と")}を見つけました。`;
+        }
       }
 
       const overhuntPenalty = 1 - Math.min(0.45, (s.overhuntFactor || 0) * 0.0045);
@@ -954,7 +975,6 @@
       s.cleanWater = Math.max(0, s.cleanWater + purifiedGain - (env.mod.heatEvap || 0));
 
       const virtueFactor = 0.7 + (s.bonds.virtue / 100) * 0.65;
-      let tradeFoodDelta = 0, tradeWaterDelta = 0;
       if (dipPeople > 0) {
         const totalFoodNow = s.freshFood + getTotalPreserved(s);
         const needFood = Math.max(4, Math.round(humansCount * 1.25));
@@ -962,11 +982,11 @@
         if (totalFoodNow < needFood || s.cleanWater < needWater) {
           const gainF = totalFoodNow < needFood ? Math.round(dipPeople * 2.5 * virtueFactor * variance()) : 0;
           const gainW = s.cleanWater < needWater ? Math.round(dipPeople * 2.5 * virtueFactor * variance()) : 0;
-          s.freshFood += gainF; s.cleanWater += gainW; tradeFoodDelta += gainF; tradeWaterDelta += gainW;
+          s.freshFood += gainF; s.cleanWater += gainW;
           summary.diplomacyNote = `徳の信頼もあり、交易で食糧${gainF}と水${gainW}を得ました。`;
         } else if (s.freshFood >= needFood + 10) {
           const aid = Math.min(6, dipPeople * 2);
-          s.freshFood -= aid; tradeFoodDelta -= aid;
+          s.freshFood -= aid;
           s.rivalTension = clamp0100((s.rivalTension || 0) - Math.round(6 * virtueFactor));
           summary.diplomacyNote = `余剰食糧${aid}を近隣へ分け、徳が深まりました。`;
           summary.celebration = true;
@@ -1135,7 +1155,7 @@
     function speakAndWait(text, role = "narrator") {
       return new Promise((resolve) => {
         if (audioSettings["tts-mode"] !== "on" || !("speechSynthesis" in window)) {
-          setTimeout(resolve, role === "elder" ? 0 : 4000);
+          setTimeout(resolve, role === "elder" ? 0 : 2400);
           return;
         }
         window.speechSynthesis.cancel();
@@ -1151,9 +1171,9 @@
           if (voices.length > 0) u.voice = voices[0];
         }
         let settled = false;
-        const done = () => { if (!settled) { settled = true; setTimeout(resolve, 450); } };
+        const done = () => { if (!settled) { settled = true; setTimeout(resolve, 350); } };
         u.onend = done; u.onerror = done;
-        setTimeout(done, 18000);
+        setTimeout(done, 15000);
         window.speechSynthesis.speak(u);
       });
     }
@@ -1193,13 +1213,13 @@
         const controls = document.createElement("div"); controls.className = "alloc-controls";
         const minus = document.createElement("button"); minus.type = "button"; minus.className = "secondary"; minus.textContent = "−";
         minus.setAttribute("aria-label", `${def.label}を1名減らす`); minus.disabled = isAdvancingSeason || count <= 0;
-        minus.addEventListener("click", () => { if (!isAdvancingSeason) { allocation[def.key] = Math.max(0, (allocation[def.key] || 0) - 1); playSceneSfx("click"); renderAllocation(); } });
+        minus.addEventListener("click", async () => { if (!isAdvancingSeason) { allocation[def.key] = Math.max(0, (allocation[def.key] || 0) - 1); await playSceneSfx("click"); renderAllocation(); } });
 
         const span = document.createElement("span"); span.className = "alloc-count"; span.textContent = `${count}名`;
 
         const plus = document.createElement("button"); plus.type = "button"; plus.className = "secondary"; plus.textContent = "＋";
         plus.setAttribute("aria-label", `${def.label}を1名増やす`); plus.disabled = isAdvancingSeason || remaining <= 0;
-        plus.addEventListener("click", () => { if (!isAdvancingSeason && getWorkableCount(state) - getAssignedTotal() > 0) { allocation[def.key] = (allocation[def.key] || 0) + 1; playSceneSfx("click"); renderAllocation(); } });
+        plus.addEventListener("click", async () => { if (!isAdvancingSeason && getWorkableCount(state) - getAssignedTotal() > 0) { allocation[def.key] = (allocation[def.key] || 0) + 1; await playSceneSfx("click"); renderAllocation(); } });
 
         controls.append(minus, span, plus);
         row.append(info, controls);
@@ -1213,7 +1233,7 @@
       forecastEl.classList.toggle("abundant", forecast.foodLabel !== "不足" && forecast.waterLabel !== "不足" && (forecast.foodLabel === "多い" || forecast.waterLabel === "多い"));
     }
 
-    function renderUI() {
+    async function renderUI() {
       const humans = state.residents.filter((r) => r.kind === "human").length;
       const dogs = state.residents.filter((r) => r.kind === "dog");
       const year = Math.floor(state.seasonIndex / 4) + 1;
@@ -1227,7 +1247,7 @@
 
       document.getElementById("status-summary").textContent = `${year}年目${season}${contLabel} ／ 人口${humans}名・犬${dogs.length}匹 ／ 食糧：生食${state.freshFood}・保存食${pres}（上限${tier.foodCap}） ／ 水${state.cleanWater}（上限${tier.waterCap}・浄化率${purifyPct}%）`;
       document.getElementById("dog-summary").textContent = dogs.length
-        ? `犬の探索班：${dogs.map((d) => d.name).join("・")}（毎季、狩場や木の実・水場を発見）`
+        ? `犬の探索班：${dogs.map((d) => d.name).join("・")}（季節ごとの確率で食糧・水場を発見）`
         : "犬の探索班：不在（後継や迷い犬の出会いを待ちます）";
       document.getElementById("facility-summary").textContent = `保管設備：水＝${tier.waterName} ／ 食糧＝${tier.foodName}（保存期間${tier.ttl}季）`;
       document.getElementById("phase-summary").textContent = `時代：${PHASE_LABELS[phase]} ／ 土地逼迫：${state.landPressure} ／ 疫病リスク：${state.epidemicRisk} ／ 乱獲：${state.overhuntFactor} ／ 内紛の火種：${state.factionTension} ／ 他部族の緊張：${state.rivalTension}`;
@@ -1235,7 +1255,7 @@
       const bondsEl = document.getElementById("bonds-list"); bondsEl.innerHTML = "";
       for (const k of BOND_KEYS) { const li = document.createElement("li"); li.textContent = `${BOND_LABELS[k]}：${state.bonds[k]}`; bondsEl.appendChild(li); }
       document.getElementById("elder-advice").textContent = buildElderAdvice(state);
-      ambientEngine.setSeason(seasonKey);
+      await ambientEngine.setSeason(seasonKey);
       renderAllocation();
       renderRoster();
     }
@@ -1270,7 +1290,7 @@
       document.getElementById("save-status-game").textContent = `セーブしました（${payload.savedAt}）。`;
     }
 
-    function loadGame() {
+    async function loadGame() {
       const raw = localStorage.getItem(SAVE_KEY);
       if (!raw) { const msg = "セーブデータが見つかりません。"; ["save-status-title", "save-status-setup", "save-status-game"].forEach((id) => { document.getElementById(id).textContent = msg; }); return; }
       const payload = JSON.parse(raw);
@@ -1285,7 +1305,7 @@
       document.getElementById("continue-btn").classList.add("hidden");
       setTurnControlsLocked(false);
       document.getElementById("save-status-game").textContent = `セーブデータを読み込みました（${payload.savedAt}）。`;
-      bgmEngine.applyModeSetting("peace"); renderUI();
+      await bgmEngine.applyModeSetting("peace"); await renderUI();
     }
 
     function deleteSave() {
@@ -1294,11 +1314,11 @@
       ["save-status-title", "save-status-setup", "save-status-game"].forEach((id) => { document.getElementById(id).textContent = msg; });
     }
 
-    document.getElementById("to-setup-btn").addEventListener("click", () => { playSceneSfx("click"); showScreen("setup", "#setup-heading"); });
-    document.getElementById("back-to-title-btn").addEventListener("click", () => { playSceneSfx("click"); showScreen("title", "#title-heading"); });
-    document.getElementById("game-to-title-btn").addEventListener("click", () => { playSceneSfx("click"); ambientEngine.stop(); showScreen("title", "#title-heading"); });
+    document.getElementById("to-setup-btn").addEventListener("click", async () => { await playSceneSfx("click"); showScreen("setup", "#setup-heading"); });
+    document.getElementById("back-to-title-btn").addEventListener("click", async () => { await playSceneSfx("click"); showScreen("title", "#title-heading"); });
+    document.getElementById("game-to-title-btn").addEventListener("click", async () => { await playSceneSfx("click"); ambientEngine.stop(); showScreen("title", "#title-heading"); });
 
-    document.getElementById("start-btn").addEventListener("click", () => {
+    document.getElementById("start-btn").addEventListener("click", async () => {
       const inputNames = {
         elderM: document.getElementById("name-elderM").value, elderF: document.getElementById("name-elderF").value,
         adultM: document.getElementById("name-adultM").value, adultF: document.getElementById("name-adultF").value,
@@ -1321,22 +1341,22 @@
       document.getElementById("continue-btn").classList.add("hidden");
       setTurnControlsLocked(false);
       updateCurrentLog(`1年目春、${LOCATION_LABELS[state.location]}の集落。家族6名と犬1匹で暮らしが始まりました。`, "normal", false);
-      playSceneSfx("click"); bgmEngine.applyModeSetting("peace"); renderUI();
+      await playSceneSfx("click"); await bgmEngine.applyModeSetting("peace"); await renderUI();
     });
 
-    document.getElementById("alloc-auto-btn").addEventListener("click", () => { setAutoBalancedAllocation(); playSceneSfx("click"); });
-    document.getElementById("alloc-clear-btn").addEventListener("click", () => { allocation = { hunt: 0, water: 0, dev: 0, process: 0, guard: 0, diplomacy: 0, rest: 0 }; playSceneSfx("click"); renderAllocation(); });
+    document.getElementById("alloc-auto-btn").addEventListener("click", async () => { setAutoBalancedAllocation(); await playSceneSfx("click"); });
+    document.getElementById("alloc-clear-btn").addEventListener("click", async () => { allocation = { hunt: 0, water: 0, dev: 0, process: 0, guard: 0, diplomacy: 0, rest: 0 }; await playSceneSfx("click"); renderAllocation(); });
 
-    document.getElementById("continue-btn").addEventListener("click", () => {
+    document.getElementById("continue-btn").addEventListener("click", async () => {
       if (!state) return;
       state.continuedAfter10y = true;
       document.getElementById("continue-btn").classList.add("hidden");
       document.getElementById("restart-btn").classList.add("hidden");
       setTurnControlsLocked(false);
       updateCurrentLog("10年の節目を越え、集落は新たな歴史を刻み始めました。", "celebration", true);
-      playSceneSfx("celebration");
-      bgmEngine.applyModeSetting("peace");
-      renderUI();
+      await playSceneSfx("celebration");
+      await bgmEngine.applyModeSetting("peace");
+      await renderUI();
     });
 
     document.getElementById("advance-turn-btn").addEventListener("click", async () => {
@@ -1358,23 +1378,23 @@
       const tone = isCrisis ? "warning" : (isSad ? "sad" : (isCelebration ? "celebration" : "normal"));
       const autoTrack = isCrisis ? "crisis" : (isSad ? "sad" : (isCelebration ? "celebration" : "peace"));
 
-      bgmEngine.applyModeSetting("peace");
-      ambientEngine.setSeason(seasonKeyBefore);
+      await bgmEngine.applyModeSetting("peace");
+      await ambientEngine.setSeason(seasonKeyBefore);
       updateCurrentLog(day1, "normal", true);
       await speakAndWait(day1, "narrator");
       if (abortStream || !state) return;
 
-      if (res.summary.workableIncreased || res.summary.celebration) playCelebrationSfx();
-      else if (res.summary.hadSadness) playSceneSfx("sad");
-      else playSceneSfx(state.residents.some((r) => r.kind === "dog") ? "bark" : "click");
+      if (res.summary.workableIncreased || res.summary.celebration) await playCelebrationSfx();
+      else if (res.summary.hadSadness) await playSceneSfx("sad");
+      else await playSceneSfx(state.residents.some((r) => r.kind === "dog") ? "bark" : "click");
       updateCurrentLog(day2, res.summary.workableIncreased ? "celebration" : "normal", false);
       await speakAndWait(day2, "narrator");
       if (abortStream || !state) return;
 
-      bgmEngine.applyModeSetting(autoTrack);
-      playSceneSfx(isCelebration ? "celebration" : (isSad ? "sad" : res.summary.sceneSfx));
+      await bgmEngine.applyModeSetting(autoTrack);
+      await playSceneSfx(isCelebration ? "celebration" : (isSad ? "sad" : res.summary.sceneSfx));
       updateCurrentLog(day3, tone, false);
-      renderUI();
+      await renderUI();
       await speakAndWait(day3, "narrator");
       if (abortStream || !state) return;
 
@@ -1409,18 +1429,20 @@
     });
 
     document.querySelectorAll("[data-sync]").forEach((el) => {
-      const handler = () => {
+      const handler = async () => {
         const key = el.dataset.sync;
         syncAudioControls(key, el.value);
+        await ensureAudioReady();
         if (key === "bgm-enabled" || key === "bgm-mode") {
-          bgmEngine.applyModeSetting(bgmEngine.currentTrack === "off" ? "peace" : bgmEngine.currentTrack);
+          await bgmEngine.applyModeSetting(bgmEngine.currentTrack === "off" ? "peace" : bgmEngine.currentTrack);
         } else if (key === "sfx-mode") {
           if (audioSettings["sfx-mode"] === "off") ambientEngine.stop();
-          else if (state) ambientEngine.setSeason(SEASONS[state.seasonIndex % 4]);
+          else if (state) await ambientEngine.setSeason(SEASONS[state.seasonIndex % 4]);
+          else await playSceneSfx("click");
         } else if (key === "bgm-volume" && audioCtx) {
           const vol = parseFloat(audioSettings["bgm-volume"]) || 0;
-          if (bgmEngine.masterGain) bgmEngine.masterGain.gain.setTargetAtTime(vol * 0.35, audioCtx.currentTime, 0.05);
-          if (ambientEngine.gainNode) ambientEngine.gainNode.gain.setTargetAtTime(vol * 0.22, audioCtx.currentTime, 0.15);
+          if (bgmEngine.masterGain) bgmEngine.masterGain.gain.setTargetAtTime(vol * 0.45, audioCtx.currentTime, 0.04);
+          if (ambientEngine.gainNode) ambientEngine.gainNode.gain.setTargetAtTime(vol * 0.25, audioCtx.currentTime, 0.08);
         }
       };
       el.addEventListener("change", handler);
