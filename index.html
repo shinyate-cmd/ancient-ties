@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>太古の絆 — 日々進行・見込み表示・3画面遷移</title>
+  <title>太古の絆 — 改良版（保管設備進化・段階イベント・TTS同期）</title>
   <style>
     :root {
       --bg: #000000;
@@ -69,12 +69,8 @@
       margin: 0 0 10px; padding: 9px 12px; border: 1px solid var(--border); border-radius: 6px;
       background: #050508; font-weight: 700;
     }
-    .forecast-box.shortage {
-      border-color: var(--warn-border); background: var(--warn-bg); color: #ffedd5;
-    }
-    .forecast-box.abundant {
-      border-color: var(--good-border); background: var(--good-bg); color: #dcfce7;
-    }
+    .forecast-box.shortage { border-color: var(--warn-border); background: var(--warn-bg); color: #ffedd5; }
+    .forecast-box.abundant { border-color: var(--good-border); background: var(--good-bg); color: #dcfce7; }
     .phase-line {
       margin: 6px 0 8px; padding: 8px 10px; border: 1px solid var(--border); border-radius: 6px;
       background: #000000; font-size: 0.96rem;
@@ -112,13 +108,8 @@
       <h1 id="title-heading" tabindex="-1">太古の絆</h1>
       <p>
         ひとつの家族と犬から始まり、四季を重ねながら集落を維持・発展させるテキストベースのシミュレーションゲームです。
-        季節を進めるボタンを押すと、約12秒かけて日々の営み・自然の美しさと恐ろしさ・生き物の気配がログで流れていきます。
+        季節を進めると日々の営みや自然の表情が流れ、開発が進むにつれて骨の器・木製の甕・陶器・銅・鉄・ため池と食料庫へと暮らしが進化します。
       </p>
-      <ul class="roster-list">
-        <li>操作はキーボードやスクリーンリーダー前提で整理し、ログは毎ターン上書きされます。</li>
-        <li>弱視の方も視認しやすい白黒反転（高コントラスト）配色を採用しています。</li>
-        <li>初期家族の名前のみ任意入力でき、以降の住民には重複しにくい名前が自動付与されます。</li>
-      </ul>
 
       <section aria-labelledby="title-audio-heading" style="margin-top: 14px;">
         <h2 id="title-audio-heading">音声・読み上げ設定</h2>
@@ -147,7 +138,7 @@
             <label for="title-tts-mode">Web Speech API 音声読み上げ</label>
             <select id="title-tts-mode" data-sync="tts-mode">
               <option value="off">オフ（スクリーンリーダーに任せる）</option>
-              <option value="on">オン（ログ更新時に読み上げ）</option>
+              <option value="on">オン（読み上げ完了を待って次へ進む）</option>
             </select>
           </div>
           <div>
@@ -263,8 +254,9 @@
 
       <!-- 3. 集落のキズナと現状 -->
       <section aria-labelledby="bonds-heading">
-        <h2 id="bonds-heading">集落のキズナと現状</h2>
+        <h2 id="bonds-heading">集落のキズナと現状（人口以外は0〜100）</h2>
         <p id="status-summary" style="margin: 0 0 6px;"></p>
+        <p id="facility-summary" class="phase-line"></p>
         <p id="phase-summary" class="phase-line"></p>
         <ul id="bonds-list" class="bonds-list"></ul>
       </section>
@@ -334,7 +326,7 @@
             <label for="game-tts-mode">Web Speech API 読み上げ</label>
             <select id="game-tts-mode" data-sync="tts-mode">
               <option value="off">オフ（スクリーンリーダーに任せる）</option>
-              <option value="on">オン（ログ更新時に読み上げ）</option>
+              <option value="on">オン（読み上げ完了を待って次へ進む）</option>
             </select>
           </div>
           <div>
@@ -355,14 +347,14 @@
   </main>
 
   <script>
-    const SAVE_KEY = "kizuna_village_save_v5";
+    const SAVE_KEY = "kizuna_village_save_v6";
     const SEASONS = ["spring", "summer", "autumn", "winter"];
     const SEASON_LABELS = { spring: "春", summer: "夏", autumn: "秋", winter: "冬" };
     const LOCATION_LABELS = { river: "川沿い", mountain: "山間" };
     const PHASE_LABELS = { early: "序盤（生存期）", mid: "中盤（拡大・過密期）", late: "後半（成熟・相克期）" };
-    const BOND_KEYS = ["population", "military", "diplomacy", "development", "foodSelfSufficiency", "medical", "virtue"];
+    const BOND_KEYS = ["military", "diplomacy", "development", "foodSelfSufficiency", "medical", "virtue"];
     const BOND_LABELS = {
-      population: "人口", military: "軍事", diplomacy: "外交", development: "開発",
+      military: "軍事", diplomacy: "外交", development: "開発",
       foodSelfSufficiency: "食糧自給", medical: "医療", virtue: "徳"
     };
     const STAGE_LABELS = { elder: "年長者", adult: "成人", child: "子ども", pet: "犬" };
@@ -378,11 +370,21 @@
     const ALLOC_DEFS = [
       { key: "hunt", label: "狩り・採集", desc: "食糧と水が数%増加（乱獲や季節による誤差あり）" },
       { key: "water", label: "治水作業", desc: "水の確保率・浄化率が数%上昇（環境による誤差あり）" },
-      { key: "dev", label: "開発", desc: "開発・医療が数%増加し、土地の逼迫を緩和" },
-      { key: "process", label: "加工", desc: "食糧自給が数%上昇、生食を期限付き保存食に変換" },
-      { key: "guard", label: "見張り・見守り", desc: "野獣・他部族の襲来リスクと権力争いを抑え、軍事上昇" },
-      { key: "diplomacy", label: "近隣と交流・外交", desc: "外交・開発効率上昇、交易・援助・人材交流・土地緊張の緩和" },
+      { key: "dev", label: "開発", desc: "開発・医療が上昇。骨→木→陶器→銅→鉄→ため池・食料庫へ進化" },
+      { key: "process", label: "加工", desc: "食糧自給が上昇し、生食を保存食に変換して備蓄します" },
+      { key: "guard", label: "見張り・見守り", desc: "野獣・他部族の緊張と内紛の火種を抑え、軍事上昇" },
+      { key: "diplomacy", label: "近隣と交流・外交", desc: "外交上昇・交易・援助・人材交流。他部族の緊張も緩和" },
       { key: "rest", label: "休養", desc: "怪我や病気の人員を休ませて回復を図る（疫病対策にも有効）" }
+    ];
+    // 開発（0〜100）に応じた保管設備の進化テーブル
+    const STORAGE_TIERS = [
+      { minDev: 90, waterName: "ため池と水路", foodName: "食料庫", waterCap: 140, foodCap: 160, ttl: 6 },
+      { minDev: 70, waterName: "鉄製の水槽",   foodName: "鉄製の大鍋・保存箱", waterCap: 95,  foodCap: 115, ttl: 5 },
+      { minDev: 50, waterName: "銅の水桶",     foodName: "銅の保存鉢", waterCap: 68,  foodCap: 85,  ttl: 4 },
+      { minDev: 30, waterName: "陶器の水甕",   foodName: "陶器の壺",   waterCap: 45,  foodCap: 60,  ttl: 4 },
+      { minDev: 15, waterName: "木製の甕",     foodName: "木製の器",   waterCap: 28,  foodCap: 42,  ttl: 3 },
+      { minDev: 10, waterName: "骨の水器",     foodName: "骨の器",     waterCap: 18,  foodCap: 30,  ttl: 3 },
+      { minDev: 0,  waterName: "葉や皮の包み", foodName: "素手の保管", waterCap: 12,  foodCap: 22,  ttl: 2 }
     ];
     const NATURE_OPENINGS = {
       river: {
@@ -403,15 +405,15 @@
       beast_attack: "野生の獣が襲来し、集落が緊張に包まれました。",
       epidemic: "疫病が集落内で広がり、体調を崩す人が出ました。",
       land_dispute: "人口増で土地が手狭になり、区画や住まいの調整に追われました。",
-      faction_conflict: "集落内で土地や権力を巡る争いが起き、結束が揺らぎました。",
-      raid: "周辺の他部族と対立し、抗争による警戒態勢を強いられました。"
+      faction_conflict: "蓄積していた不満が弾け、集落内で土地と権力を巡る争いが起きました。",
+      raid: "緊張が高まりきった周辺の他部族と衝突し、抗争が起きました。"
     };
     const EVENT_PHRASES = {
       died: "別れを惜しまれた", born: "新しく誕生した", joined: "交流で合流した",
       attack_hero: "迎撃に動いた", hunt_big: "大漁の狩りを成し遂げた"
     };
     const ENDING_TEXT = {
-      merged_warning: "大きな集落からの圧力が強まっています。外交や見張りを立て直さないと、併合の恐れがあります。",
+      merged_warning: "他部族の圧力が強まっています。外交や見張りを立て直さないと併合の恐れがあります。",
       merged: "力関係の差を埋められず、集落は大きな勢力へ併合されました。",
       collapsed_warning: "食糧と絆が限界に近づいています。このままでは集落を維持できません。",
       collapsed: "暮らしを支える力が尽き、集落は静かに解体されました。",
@@ -435,18 +437,9 @@
       }
     };
     const VOICE_LINES = {
-      complaint: [
-        "「飲み水が足りないよ。治水にもう少し人手を回そう」という声が漏れています。",
-        "「生食ばかりだと季節を越えにくい。加工して備えたい」と意見が出ました。"
-      ],
-      anxiety: [
-        "「奥の森から気配がする。今夜は見張りを増やそう」と囁き合っています。",
-        "「人が増えて土地が狭くなってきた。誰がどこを使うか揉めなければいいが」と不安が広がっています。"
-      ],
-      satisfaction: [
-        "「温かい汁と干した木の実があるだけで、生き延びられる気がする」と笑い声が起きました。",
-        "「みんなで役割を分け合えば、この集落もまだまだ育つ」と頼もしい声が響きました。"
-      ]
+      complaint: ["「水が心許ないな。治水に人手を回そう」と声が出ました。", "「生食ばかりだと季節を越えにくい。加工して残したい」と話しています。"],
+      anxiety: ["「人が増えて土地が狭くなってきた。揉めなければいいが」と不安が広がっています。", "「外の部族の見張りが増えてきた気がする」と囁き合っています。"],
+      satisfaction: ["「器に蓄えた水と干した木の実があるだけで安心できる」と笑い声が起きました。", "「みんなで役割を分け合えば、この集落も育っていく」と頼もしい声が響きました。"]
     };
     const NAME_POOLS = {
       humanM: ["レン","ソウタ","ハルト","ケイ","アキラ","リク","タクミ","ユウト","ダイキ","シン","ナオ","コウタ","シュン","カズマ","ヒロ","ケン","トモ","マサ","ヨシ","イツキ","ソラ","ミナト","アオイ","キョウ","リュウ","タケル","ジン","レオ","カイ","セイ","ゴロウ","テツ","ゲン","キチ","ノボル","ススム","ミノル","ワタル","アツシ","ヒカル","オサム","タダシ","カズヤ","ユウジ","ショウ","ダイ","ハヤト","イツオ","キヨシ","サトル"],
@@ -464,7 +457,7 @@
     let allocation = { hunt: 2, water: 1, dev: 0, process: 0, guard: 1, diplomacy: 0, rest: 0 };
     let audioCtx = null;
     let isAdvancingSeason = false;
-    let seasonTimers = [];
+    let abortStream = false;
 
     const audioSettings = {
       "bgm-enabled": "on",
@@ -482,15 +475,17 @@
       });
     }
 
+    function clamp0100(v) { return Math.max(0, Math.min(100, Math.round(v))); }
+    function getStorageTier(devBond) {
+      return STORAGE_TIERS.find((t) => devBond >= t.minDev) || STORAGE_TIERS[STORAGE_TIERS.length - 1];
+    }
+
     const bgmEngine = {
       currentTrack: "off", stepIndex: 0, timerId: null, masterGain: null,
       ensureCtx() {
         if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
         if (audioCtx.state === "suspended") audioCtx.resume().catch(() => {});
-        if (!this.masterGain) {
-          this.masterGain = audioCtx.createGain();
-          this.masterGain.connect(audioCtx.destination);
-        }
+        if (!this.masterGain) { this.masterGain = audioCtx.createGain(); this.masterGain.connect(audioCtx.destination); }
         const vol = parseFloat(audioSettings["bgm-volume"]) || 0;
         this.masterGain.gain.setTargetAtTime(vol * 0.35, audioCtx.currentTime, 0.05);
       },
@@ -501,11 +496,8 @@
         osc.type = "sine"; osc.frequency.setValueAtTime(freq, now);
         lfo.frequency.setValueAtTime(4.8, now); lfoG.gain.setValueAtTime(freq * 0.012, now);
         lfo.connect(lfoG).connect(osc.frequency);
-        env.gain.setValueAtTime(0.0001, now);
-        env.gain.linearRampToValueAtTime(peakGain, now + 0.15);
-        env.gain.exponentialRampToValueAtTime(0.0001, now + duration);
-        osc.connect(env).connect(this.masterGain);
-        osc.start(now); lfo.start(now); osc.stop(now + duration + 0.05); lfo.stop(now + duration + 0.05);
+        env.gain.setValueAtTime(0.0001, now); env.gain.linearRampToValueAtTime(peakGain, now + 0.15); env.gain.exponentialRampToValueAtTime(0.0001, now + duration);
+        osc.connect(env).connect(this.masterGain); osc.start(now); lfo.start(now); osc.stop(now + duration + 0.05); lfo.stop(now + duration + 0.05);
       },
       playViolin(freq, duration, peakGain = 0.09) {
         if (!freq || !audioCtx) return;
@@ -513,11 +505,8 @@
         const osc = audioCtx.createOscillator(), filter = audioCtx.createBiquadFilter(), env = audioCtx.createGain();
         osc.type = "sawtooth"; osc.frequency.setValueAtTime(freq, now);
         filter.type = "lowpass"; filter.frequency.setValueAtTime(freq * 2.1, now);
-        env.gain.setValueAtTime(0.0001, now);
-        env.gain.linearRampToValueAtTime(peakGain, now + 0.22);
-        env.gain.exponentialRampToValueAtTime(0.0001, now + duration);
-        osc.connect(filter).connect(env).connect(this.masterGain);
-        osc.start(now); osc.stop(now + duration + 0.05);
+        env.gain.setValueAtTime(0.0001, now); env.gain.linearRampToValueAtTime(peakGain, now + 0.22); env.gain.exponentialRampToValueAtTime(0.0001, now + duration);
+        osc.connect(filter).connect(env).connect(this.masterGain); osc.start(now); osc.stop(now + duration + 0.05);
       },
       playContrabass(freq, duration, peakGain = 0.30) {
         if (!freq || !audioCtx) return;
@@ -525,11 +514,8 @@
         const osc = audioCtx.createOscillator(), filter = audioCtx.createBiquadFilter(), env = audioCtx.createGain();
         osc.type = "triangle"; osc.frequency.setValueAtTime(freq, now);
         filter.type = "lowpass"; filter.frequency.setValueAtTime(Math.max(120, freq * 2.2), now);
-        env.gain.setValueAtTime(0.0001, now);
-        env.gain.linearRampToValueAtTime(peakGain, now + 0.08);
-        env.gain.exponentialRampToValueAtTime(0.0001, now + duration);
-        osc.connect(filter).connect(env).connect(this.masterGain);
-        osc.start(now); osc.stop(now + duration + 0.05);
+        env.gain.setValueAtTime(0.0001, now); env.gain.linearRampToValueAtTime(peakGain, now + 0.08); env.gain.exponentialRampToValueAtTime(0.0001, now + duration);
+        osc.connect(filter).connect(env).connect(this.masterGain); osc.start(now); osc.stop(now + duration + 0.05);
       },
       tick() {
         if (!audioCtx || this.currentTrack === "off") return;
@@ -584,21 +570,12 @@
       const buffer = audioCtx.createBuffer(1, bufferSize, audioCtx.sampleRate);
       const data = buffer.getChannelData(0);
       for (let i = 0; i < bufferSize; i++) data[i] = Math.random() * 2 - 1;
-
-      const src = audioCtx.createBufferSource();
-      src.buffer = buffer;
-      const filter = audioCtx.createBiquadFilter();
-      filter.type = "bandpass";
-      filter.frequency.setValueAtTime(seasonKey === "winter" ? 360 : 620, now);
-      filter.Q.setValueAtTime(1.6, now);
-
+      const src = audioCtx.createBufferSource(); src.buffer = buffer;
+      const filter = audioCtx.createBiquadFilter(); filter.type = "bandpass";
+      filter.frequency.setValueAtTime(seasonKey === "winter" ? 360 : 620, now); filter.Q.setValueAtTime(1.6, now);
       const gain = audioCtx.createGain();
-      gain.gain.setValueAtTime(0.0001, now);
-      gain.gain.linearRampToValueAtTime(0.045, now + 0.9);
-      gain.gain.exponentialRampToValueAtTime(0.0001, now + dur);
-
-      src.connect(filter).connect(gain).connect(audioCtx.destination);
-      src.start(now); src.stop(now + dur + 0.05);
+      gain.gain.setValueAtTime(0.0001, now); gain.gain.linearRampToValueAtTime(0.045, now + 0.9); gain.gain.exponentialRampToValueAtTime(0.0001, now + dur);
+      src.connect(filter).connect(gain).connect(audioCtx.destination); src.start(now); src.stop(now + dur + 0.05);
     }
 
     function playSceneSfx(kind) {
@@ -607,14 +584,10 @@
       const now = audioCtx.currentTime;
       const tone = (type, f0, f1, dur, delay = 0, vol = 0.08) => {
         const osc = audioCtx.createOscillator(), g = audioCtx.createGain();
-        osc.type = type;
-        osc.frequency.setValueAtTime(f0, now + delay);
+        osc.type = type; osc.frequency.setValueAtTime(f0, now + delay);
         if (f1) osc.frequency.exponentialRampToValueAtTime(f1, now + delay + dur);
-        g.gain.setValueAtTime(0.0001, now + delay);
-        g.gain.linearRampToValueAtTime(vol, now + delay + 0.02);
-        g.gain.exponentialRampToValueAtTime(0.0001, now + delay + dur);
-        osc.connect(g).connect(audioCtx.destination);
-        osc.start(now + delay); osc.stop(now + delay + dur + 0.02);
+        g.gain.setValueAtTime(0.0001, now + delay); g.gain.linearRampToValueAtTime(vol, now + delay + 0.02); g.gain.exponentialRampToValueAtTime(0.0001, now + delay + dur);
+        osc.connect(g).connect(audioCtx.destination); osc.start(now + delay); osc.stop(now + delay + dur + 0.02);
       };
       if (kind === "bark") { tone("triangle", 480, 620, 0.09, 0, 0.09); tone("triangle", 420, 540, 0.11, 0.16, 0.09); }
       else if (kind === "laugh") { tone("sine", 520, 660, 0.09, 0, 0.07); tone("sine", 620, 780, 0.09, 0.11, 0.07); tone("sine", 700, 880, 0.12, 0.22, 0.07); }
@@ -624,31 +597,23 @@
       else { tone("sine", 520, 520, 0.1, 0, 0.06); }
     }
 
-    function clearSeasonTimers() {
-      seasonTimers.forEach((id) => clearTimeout(id));
-      seasonTimers = [];
-      isAdvancingSeason = false;
-    }
-
     function setTurnControlsLocked(locked) {
       document.getElementById("advance-turn-btn").disabled = locked;
       document.getElementById("alloc-auto-btn").disabled = locked;
       document.getElementById("alloc-clear-btn").disabled = locked;
-      document.querySelectorAll("#alloc-list button").forEach((b) => { if (locked) b.disabled = true; });
+      renderAllocation();
     }
 
     function showScreen(screen, focusSelector) {
-      clearSeasonTimers();
+      abortStream = true;
+      if ("speechSynthesis" in window) window.speechSynthesis.cancel();
+      isAdvancingSeason = false;
       document.getElementById("title-section").classList.toggle("hidden", screen !== "title");
       document.getElementById("setup-section").classList.toggle("hidden", screen !== "setup");
       document.getElementById("game-area").classList.toggle("hidden", screen !== "game");
-      if (focusSelector) {
-        const target = document.querySelector(focusSelector);
-        if (target) target.focus();
-      }
+      if (focusSelector) { const target = document.querySelector(focusSelector); if (target) target.focus(); }
     }
 
-    function clampBond(v) { return Math.max(0, Math.min(100, Math.round(v))); }
     function getDevelopmentPhase(s) {
       const humans = s.residents.filter((r) => r.kind === "human").length;
       const year = Math.floor(s.seasonIndex / 4) + 1;
@@ -677,7 +642,7 @@
       take("hunt", Math.max(1, Math.round(total * 0.35)));
       take("water", Math.max(1, Math.round(total * 0.2)));
       if (rem > 0) take("guard", Math.max(1, Math.round(total * 0.15)));
-      if (rem > 0 && state.freshFood >= 10) take("process", Math.min(rem, Math.max(1, Math.round(total * 0.12))));
+      if (rem > 0 && state.freshFood >= 8) take("process", Math.min(rem, Math.max(1, Math.round(total * 0.12))));
       if (rem > 0) take("dev", Math.max(1, Math.round(rem * 0.5)));
       if (rem > 0) take("diplomacy", rem);
       renderAllocation();
@@ -709,9 +674,7 @@
       if (unused.length) { const picked = unused[Math.floor(Math.random() * unused.length)]; s.usedNames.add(picked); return picked; }
       const parts = COMPOUND_PARTS[poolKey];
       for (let i = 0; i < 80; i++) {
-        const cand = parts[Math.floor(Math.random() * parts.length)] +
-                     parts[Math.floor(Math.random() * parts.length)] +
-                     (Math.random() < 0.45 ? parts[Math.floor(Math.random() * parts.length)] : "");
+        const cand = parts[Math.floor(Math.random() * parts.length)] + parts[Math.floor(Math.random() * parts.length)] + (Math.random() < 0.45 ? parts[Math.floor(Math.random() * parts.length)] : "");
         if (!s.usedNames.has(cand)) { s.usedNames.add(cand); return cand; }
       }
       for (let i = 0; i < 100; i++) {
@@ -761,10 +724,7 @@
         if (person.lineage === 0) score += 5;
         if (person.kind === "dog") score *= 0.45;
         const last = ctx.recentFeatured[person.id];
-        if (typeof last === "number") {
-          const el = ctx.seasonIndex - last;
-          if (el === 1) score *= 0.15; else if (el === 2) score *= 0.45;
-        }
+        if (typeof last === "number") { const el = ctx.seasonIndex - last; if (el === 1) score *= 0.15; else if (el === 2) score *= 0.45; }
         return { person, score };
       });
       const first = weightedPick(scored);
@@ -776,20 +736,32 @@
       return picked.map((x) => x.person);
     }
 
-    function getPurificationRate(devBond) { return Math.min(0.85, 0.28 + (devBond / 100) * 0.57); }
+    function getPurificationRate(devBond) { return Math.min(0.88, 0.28 + (devBond / 100) * 0.60); }
 
-    function consumeFoodWithPreservation(s, need) {
+    // 生食を優先消費し、足りない分だけ期限の近い保存食から崩す
+    function consumeFoodFreshFirst(s, need) {
       let rem = need;
-      s.preservedFoodBatches.sort((a, b) => a.ttl - b.ttl);
-      for (const batch of s.preservedFoodBatches) {
-        if (rem <= 0) break;
-        const take = Math.min(batch.amount, rem);
-        batch.amount -= take; rem -= take;
-      }
-      s.preservedFoodBatches = s.preservedFoodBatches.filter((b) => b.amount > 0);
       const fromFresh = Math.min(s.freshFood, rem);
-      s.freshFood -= fromFresh; rem -= fromFresh;
-      return need - rem;
+      s.freshFood -= fromFresh;
+      rem -= fromFresh;
+
+      let fromPreserved = 0;
+      if (rem > 0) {
+        s.preservedFoodBatches.sort((a, b) => a.ttl - b.ttl);
+        for (const batch of s.preservedFoodBatches) {
+          if (rem <= 0) break;
+          const take = Math.min(batch.amount, rem);
+          batch.amount -= take;
+          fromPreserved += take;
+          rem -= take;
+        }
+        s.preservedFoodBatches = s.preservedFoodBatches.filter((b) => b.amount > 0);
+      }
+      return { eatenTotal: need - rem, fromFresh, fromPreserved };
+    }
+
+    function getTotalPreserved(s) {
+      return s.preservedFoodBatches.reduce((sum, b) => sum + b.amount, 0);
     }
 
     function estimateSeasonForecast(s, alloc) {
@@ -797,11 +769,7 @@
       const allHumans = s.residents.filter((r) => r.kind === "human");
       const dogs = s.residents.filter((r) => r.kind === "dog" && r.health !== "sick");
 
-      const huntPeople = alloc.hunt || 0;
-      const waterPeople = alloc.water || 0;
-      const procPeople = alloc.process || 0;
-      const dipPeople = alloc.diplomacy || 0;
-
+      const huntPeople = alloc.hunt || 0, waterPeople = alloc.water || 0, procPeople = alloc.process || 0, dipPeople = alloc.diplomacy || 0;
       const overhuntPenalty = 1 - Math.min(0.45, (s.overhuntFactor || 0) * 0.0045);
       const huntMult = (1 + huntPeople * 0.06) * env.mod.foodMult * overhuntPenalty;
       const harvested = Math.round((huntPeople * 4.2 + dogs.length * 1.8 + 1.5) * huntMult);
@@ -810,14 +778,13 @@
       let foodNet = harvested - foodNeed - expiringSoon;
       if (procPeople > 0 && expiringSoon > 0) foodNet += Math.min(expiringSoon, procPeople * 2);
 
-      const totalFoodNow = s.freshFood + s.preservedFoodBatches.reduce((sum, b) => sum + b.amount, 0);
+      const totalFoodNow = s.freshFood + getTotalPreserved(s);
       if (dipPeople > 0) {
         if (totalFoodNow < foodNeed) foodNet += dipPeople * 2;
         else if (s.freshFood >= foodNeed + 10) foodNet -= Math.min(6, dipPeople * 2);
       }
 
-      const huntWaterBonus = huntPeople * 0.8;
-      const rawWater = Math.max(3, Math.round(env.mod.rawWaterGain + huntWaterBonus + waterPeople * 4.5));
+      const rawWater = Math.max(3, Math.round(env.mod.rawWaterGain + huntPeople * 0.8 + waterPeople * 4.5));
       const effectivePurify = Math.min(0.92, getPurificationRate(s.bonds.development) + waterPeople * 0.04);
       let purifiedGain = Math.floor(rawWater * effectivePurify);
       const waterNeed = Math.max(4, Math.round(allHumans.length * 1.25));
@@ -836,7 +803,8 @@
       if (expiringSoon > 0) notes.push("保存食の期限切れ注意");
       if ((s.overhuntFactor || 0) >= 35) notes.push("乱獲気味");
       if ((s.epidemicRisk || 0) >= 55) notes.push("疫病注意");
-      if ((s.factionTension || 0) >= 50) notes.push("内紛の気配");
+      if ((s.factionTension || 0) >= 50) notes.push("内紛の火種あり");
+      if ((s.rivalTension || 0) >= 50) notes.push("他部族と緊張");
       const warnNote = notes.length ? `（${notes.join("・")}）` : "";
 
       return { foodLabel, waterLabel, text: `見込み（誤差・災害除く）：食糧は${foodLabel}、飲料水は${waterLabel}${warnNote}` };
@@ -844,12 +812,11 @@
 
     function evaluateEndingSignal(s) {
       const humans = s.residents.filter((r) => r.kind === "human").length;
-      const totalFood = s.freshFood + s.preservedFoodBatches.reduce((sum, b) => sum + b.amount, 0);
+      const totalFood = s.freshFood + getTotalPreserved(s);
       if (humans === 0 || (s.bonds.virtue <= 5 && totalFood <= 0 && s.cleanWater <= 0)) return "collapsed";
       if (s.bonds.virtue <= 15 || totalFood <= 4 || s.cleanWater <= 3) return "collapsed_warning";
-      const gap = s.rivalPower - (s.bonds.military * 0.7 + s.bonds.diplomacy * 0.5);
-      if (gap >= 55 && s.bonds.diplomacy < 25) return "merged";
-      if (gap >= 40 && s.bonds.diplomacy < 35) return "merged_warning";
+      if (s.rivalTension >= 95 && s.bonds.diplomacy < 25) return "merged";
+      if (s.rivalTension >= 75 && s.bonds.diplomacy < 35) return "merged_warning";
       if (s.goal === "pop_50" && humans >= 50) return "victory_pop";
       if (s.goal === "survive_10" && s.seasonIndex >= 40) return "victory_survive";
       return null;
@@ -859,18 +826,17 @@
       const elder = s.residents.find((r) => r.role === "elder_advisor" || r.stage === "elder");
       const name = elder ? elder.name : "長老";
       const phase = getDevelopmentPhase(s);
-      const pres = s.preservedFoodBatches.reduce((sum, b) => sum + b.amount, 0);
+      const totalFood = s.freshFood + getTotalPreserved(s);
       const humans = s.residents.filter((r) => r.kind === "human").length;
       const sick = s.residents.filter((r) => r.kind === "human" && r.health !== "fine").length;
 
       if (sick > 0) return `${name}の助言：「体調を崩した者がおる。休養に人数を割けば、疫病の広がりも抑えられよう。」`;
+      if (s.rivalTension >= 50) return `${name}の助言：「他部族との空気が険しい。外交と見張りで緊張を鎮めるのじゃ。」`;
+      if (s.factionTension >= 50) return `${name}の助言：「集落内で土地や権力の不満が募っておる。徳と外交でまとめよ。」`;
       if (phase === "late" && s.overhuntFactor >= 40) return `${name}の助言：「狩り場が痩せておる。加工と外交でしのぎ、しばらく狩りを控えよ。」`;
-      if (phase === "late" && s.factionTension >= 45) return `${name}の助言：「土地や権力を巡り不穏な空気じゃ。外交や見張り、徳を重んじてまとめよ。」`;
-      if (phase === "mid" && s.landPressure >= 45) return `${name}の助言：「人が増えて土地が手狭じゃ。開発を進め、疫病にも備えておけ。」`;
-      if (s.cleanWater <= Math.max(4, humans)) return `${name}の助言：「飲料水が細い。治水作業と開発に人を分けて、浄化率を上げるのじゃ。」`;
-      if (s.freshFood + pres <= Math.max(6, humans * 2)) return `${name}の助言：「食糧が心許ない。狩り・採集を厚くしつつ、余裕が出たら加工で保存食を作れ。」`;
-      if (s.rivalPower - s.bonds.military >= 35) return `${name}の助言：「外からの視線が険しい。見張りと外交に人を配って備えるのじゃ。」`;
-      return `${name}の助言：「今は良い流れじゃ。開発・加工・外交へ少しずつ人を回し、次の時代へ備えよ。」`;
+      if (s.cleanWater <= Math.max(4, humans)) return `${name}の助言：「飲料水が細い。治水作業と開発に人を分けて、器と浄化率を上げよ。」`;
+      if (totalFood <= Math.max(6, humans * 2)) return `${name}の助言：「食糧が心許ない。狩り・採集を厚くしつつ、余裕が出たら加工で保存食を作れ。」`;
+      return `${name}の助言：「良い流れじゃ。開発を進めれば器や食料庫が整い、暮らしがさらに安定するぞ。」`;
     }
 
     function stepSeason(s, alloc) {
@@ -878,6 +844,7 @@
       const prevBonds = { ...s.bonds };
       const env = getSeasonEnv(s);
       const phase = getDevelopmentPhase(s);
+      const prevTier = getStorageTier(s.bonds.development);
       const allHumans = s.residents.filter((r) => r.kind === "human");
       const humansCount = allHumans.length;
       const dogs = s.residents.filter((r) => r.kind === "dog" && r.health !== "sick");
@@ -886,11 +853,11 @@
         phase, foodDelta: 0, cleanWaterDelta: 0, births: [], deaths: [], joined: [],
         disaster: null, endingSignal: null, celebration: false,
         sceneSfx: "click", voiceLine: null, expiredFood: 0,
-        processedFood: 0, diplomacyNote: "", healedCount: 0, phaseEventNote: ""
+        processedFood: 0, diplomacyNote: "", healedCount: 0,
+        phaseEventNote: "", newTierNote: "", consumptionNote: ""
       };
 
       const variance = () => 0.9 + Math.random() * 0.22;
-      const maxTtl = s.bonds.development >= 55 ? 4 : (s.bonds.development >= 25 ? 3 : 2);
       for (const b of s.preservedFoodBatches) b.ttl -= 1;
       const expired = s.preservedFoodBatches.filter((b) => b.ttl <= 0);
       summary.expiredFood = expired.reduce((sum, b) => sum + b.amount, 0);
@@ -899,59 +866,56 @@
       const huntPeople = alloc.hunt || 0, waterPeople = alloc.water || 0, devPeople = alloc.dev || 0;
       const procPeople = alloc.process || 0, guardPeople = alloc.guard || 0, dipPeople = alloc.diplomacy || 0, restPeople = alloc.rest || 0;
 
-      const landDelta = phase === "early" ? -2 : (humansCount * 0.22 - devPeople * 1.8 - dipPeople * 0.9);
-      s.landPressure = clampBond((s.landPressure || 0) + landDelta);
+      // 1. 各種圧力（0〜100）の更新
+      s.landPressure = clamp0100((s.landPressure || 0) + (phase === "early" ? -2 : humansCount * 0.22 - devPeople * 1.8 - dipPeople * 0.9));
+      s.epidemicRisk = clamp0100((s.epidemicRisk || 0) + (phase === "early" ? 2 : phase === "mid" ? 5 : 6) + humansCount * 0.14 - s.bonds.medical * 0.09 - restPeople * 2.2);
+      s.overhuntFactor = clamp0100((s.overhuntFactor || 0) + (phase === "late" || huntPeople >= Math.max(4, Math.ceil(humansCount * 0.4)) ? huntPeople * 2.4 - (phase === "late" ? 3.5 : 6) - procPeople * 1.2 : -5));
+      s.factionTension = clamp0100((s.factionTension || 0) + (phase === "late" ? s.landPressure * 0.10 + (100 - s.bonds.virtue) * 0.08 - dipPeople * 1.8 - guardPeople * 1.4 : -3));
+      s.rivalTension = clamp0100((s.rivalTension || 0) + (phase === "late" ? 3.5 : phase === "mid" ? 1.5 : 0.4) - dipPeople * 2.2 - guardPeople * 1.1 + (s.landPressure >= 60 ? 2 : 0));
 
-      const epDelta = (phase === "early" ? 2 : phase === "mid" ? 5 : 6) + humansCount * 0.14 - s.bonds.medical * 0.09 - restPeople * 2.2;
-      s.epidemicRisk = clampBond((s.epidemicRisk || 0) + epDelta);
-
-      if (phase === "late" || huntPeople >= Math.max(4, Math.ceil(humansCount * 0.4))) {
-        s.overhuntFactor = clampBond((s.overhuntFactor || 0) + (huntPeople * 2.4 - (phase === "late" ? 3.5 : 6) - procPeople * 1.2));
-      } else {
-        s.overhuntFactor = clampBond((s.overhuntFactor || 0) - 5);
-      }
-
-      if (phase === "late") {
-        s.factionTension = clampBond((s.factionTension || 0) + (s.landPressure * 0.08 + (100 - s.bonds.virtue) * 0.06 - dipPeople * 1.5 - guardPeople * 1.2));
-      } else {
-        s.factionTension = clampBond((s.factionTension || 0) - 3);
-      }
-
+      // 2. 狩り・採集
       const overhuntPenalty = 1 - Math.min(0.45, s.overhuntFactor * 0.0045);
       const huntMult = (1 + huntPeople * 0.06) * env.mod.foodMult * overhuntPenalty * variance();
       const harvested = Math.round((huntPeople * 4.2 + dogs.length * 1.8 + 1.5) * huntMult);
       s.freshFood += harvested;
-      const huntWaterBonus = Math.round(huntPeople * 0.8 * variance());
       if (huntPeople >= 2 && harvested >= 14) {
         const hunter = allHumans.find((r) => r.role === "hunter") || allHumans[0];
         if (hunter) addResidentEvent(eventsByResidentId, hunter.id, "hunt_big");
         summary.celebration = true;
       }
 
+      // 3. 加工（生食→保存食。この後の消費は生食優先なので確実に残る）
       if (procPeople > 0 && s.freshFood > 0) {
         const convertCap = Math.min(s.freshFood, Math.round(procPeople * (4 + s.bonds.development * 0.05) * variance()));
-        if (convertCap > 0) { s.freshFood -= convertCap; s.preservedFoodBatches.push({ amount: convertCap, ttl: maxTtl }); summary.processedFood = convertCap; }
+        if (convertCap > 0) {
+          s.freshFood -= convertCap;
+          s.preservedFoodBatches.push({ amount: convertCap, ttl: prevTier.ttl });
+          summary.processedFood = convertCap;
+        }
       }
 
-      const rawWater = Math.max(3, Math.round((env.mod.rawWaterGain + huntWaterBonus + waterPeople * 4.5) * variance()));
+      // 4. 治水・水生成（設備上限で保管）
+      const rawWater = Math.max(3, Math.round((env.mod.rawWaterGain + huntPeople * 0.8 + waterPeople * 4.5) * variance()));
       const effectivePurify = Math.min(0.92, getPurificationRate(s.bonds.development) + waterPeople * 0.04);
       const purifiedGain = Math.floor(rawWater * effectivePurify);
       s.cleanWater += purifiedGain;
 
+      // 5. 外交・交易・援助・人材交流
       let tradeFoodDelta = 0, tradeWaterDelta = 0;
       if (dipPeople > 0) {
-        const totalFoodNow = s.freshFood + s.preservedFoodBatches.reduce((sum, b) => sum + b.amount, 0);
+        const totalFoodNow = s.freshFood + getTotalPreserved(s);
         const needFood = Math.max(4, Math.round(humansCount * 1.25));
         const needWater = Math.max(4, Math.round(humansCount * 1.25));
         if (totalFoodNow < needFood || s.cleanWater < needWater) {
           const gainF = totalFoodNow < needFood ? Math.round(dipPeople * 2.5 * variance()) : 0;
           const gainW = s.cleanWater < needWater ? Math.round(dipPeople * 2.5 * variance()) : 0;
           s.freshFood += gainF; s.cleanWater += gainW; tradeFoodDelta += gainF; tradeWaterDelta += gainW;
-          summary.diplomacyNote = `交易で食糧プラス${gainF}、飲料水プラス${gainW}を得ました。`;
+          summary.diplomacyNote = `交易で食糧${gainF}と水${gainW}を分け合いました。`;
         } else if (s.freshFood >= needFood + 10) {
           const aid = Math.min(6, dipPeople * 2);
           s.freshFood -= aid; tradeFoodDelta -= aid;
-          summary.diplomacyNote = `余剰食糧${aid}を近隣へ援助物資として分け、信頼が深まりました。`;
+          s.rivalTension = clamp0100(s.rivalTension - 6);
+          summary.diplomacyNote = `余剰食糧${aid}を近隣へ援助し、緊張が少し和らぎました。`;
           summary.celebration = true;
         }
         const cap = s.location === "mountain" ? env.maxPopCap + Math.floor(s.bonds.development * 0.2) : env.maxPopCap;
@@ -968,28 +932,50 @@
         }
       }
 
+      // 6. 消費（生食を先に食べ、足りない分を保存食から崩す）
       const foodNeed = Math.max(4, Math.round(humansCount * 1.25));
       const waterNeed = Math.max(4, Math.round(humansCount * 1.25));
-      const foodEaten = consumeFoodWithPreservation(s, foodNeed);
+      const foodUsed = consumeFoodFreshFirst(s, foodNeed);
       const waterDrunk = Math.min(s.cleanWater, waterNeed);
       s.cleanWater -= waterDrunk;
 
-      summary.foodDelta = harvested + tradeFoodDelta - foodEaten - summary.expiredFood;
+      // 設備上限を超えた余剰は保管できず失われる
+      const tierAfterDevPreview = getStorageTier(s.bonds.development);
+      s.cleanWater = Math.min(s.cleanWater, tierAfterDevPreview.waterCap);
+      const totalFoodCap = tierAfterDevPreview.foodCap;
+      if (s.freshFood + getTotalPreserved(s) > totalFoodCap) {
+        s.freshFood = Math.max(0, totalFoodCap - getTotalPreserved(s));
+      }
+
+      summary.foodDelta = harvested + tradeFoodDelta - foodUsed.eatenTotal - summary.expiredFood;
       summary.cleanWaterDelta = purifiedGain + tradeWaterDelta - waterDrunk;
 
+      // 生活感のある消費と結果の説明（短く）
+      const presAfter = getTotalPreserved(s);
+      const presNote = foodUsed.fromPreserved > 0 ? `保存食を${foodUsed.fromPreserved}崩しつつ` : "";
+      summary.consumptionNote = `日々の椀で生食${foodUsed.fromFresh}と水${waterDrunk}を消費し、${presNote}食いつなぎました（残り：生食${s.freshFood}・保存食${presAfter}・水${s.cleanWater}）。`;
+
+      // 7. 災害・段階イベント（途中経過→発生）
       const natureScale = phase === "early" ? 1.0 : (phase === "mid" ? 0.65 : 0.45);
       const floodRisk = env.mod.floodRisk * natureScale * (1 - Math.min(0.7, s.bonds.development * 0.006 + waterPeople * 0.05));
       const beastRisk = env.mod.beastRisk * natureScale * (1 - Math.min(0.75, s.bonds.military * 0.005 + guardPeople * 0.1 + dogs.length * 0.05));
       const epRollRisk = (s.epidemicRisk / 100) * (phase === "early" ? 0.16 : 0.28);
-      const landRollRisk = phase === "mid" && s.landPressure >= 45 ? 0.18 : 0;
-      const factionRollRisk = phase === "late" && s.factionTension >= 45 ? 0.22 : 0;
-      const raidRollRisk = phase === "late" && (s.rivalPower - (s.bonds.military + guardPeople * 3 + s.bonds.diplomacy * 0.3) > 18) ? 0.22 : 0.06;
 
       const roll = Math.random();
-      if (roll < floodRisk) {
+      if (s.factionTension >= 75) {
+        summary.disaster = "faction_conflict";
+        s.bonds.virtue = clamp0100(s.bonds.virtue - 6);
+        s.factionTension = clamp0100(s.factionTension - 28);
+        summary.sceneSfx = "quarrel";
+      } else if (s.rivalTension >= 75) {
+        summary.disaster = "raid";
+        s.rivalTension = clamp0100(s.rivalTension - 24);
+        summary.sceneSfx = "quarrel";
+      } else if (roll < floodRisk) {
         summary.disaster = "flood";
         const lostFresh = Math.round(s.freshFood * 0.3);
-        s.freshFood = Math.max(0, s.freshFood - lostFresh); summary.foodDelta -= lostFresh; summary.sceneSfx = "warn";
+        s.freshFood = Math.max(0, s.freshFood - lostFresh);
+        summary.sceneSfx = "warn";
       } else if (roll < floodRisk + beastRisk) {
         summary.disaster = "beast_attack";
         const hero = s.residents.find((r) => r.role === "guard" || r.kind === "dog");
@@ -1000,23 +986,27 @@
         const spread = phase === "early" ? 1 : Math.min(3, Math.max(1, Math.floor(humansCount / 14)));
         let infected = 0;
         for (const p of s.residents) { if (infected >= spread) break; if (p.kind === "human" && p.health === "fine") { p.health = "sick"; infected++; } }
-        s.epidemicRisk = clampBond(s.epidemicRisk - 18);
-        summary.phaseEventNote = `感染した${infected}名を休養させる必要があります。`; summary.sceneSfx = "warn";
-      } else if (roll < floodRisk + beastRisk + epRollRisk + factionRollRisk) {
-        summary.disaster = "faction_conflict"; s.bonds.virtue = clampBond(s.bonds.virtue - 5); s.factionTension = clampBond(s.factionTension - 16); summary.sceneSfx = "quarrel";
-      } else if (roll < floodRisk + beastRisk + epRollRisk + factionRollRisk + raidRollRisk) {
-        summary.disaster = "raid"; summary.sceneSfx = "quarrel";
-      } else if (Math.random() < landRollRisk) {
+        s.epidemicRisk = clamp0100(s.epidemicRisk - 18);
+        summary.phaseEventNote = `感染した${infected}名を休養させる必要があります。`;
+        summary.sceneSfx = "warn";
+      } else if (phase === "mid" && s.landPressure >= 45 && Math.random() < 0.2) {
         summary.disaster = "land_dispute"; summary.sceneSfx = "quarrel";
+      } else {
+        // 途中経過（予兆）の描写
+        if (s.factionTension >= 50) summary.phaseEventNote = "集落の隅で、土地の割り振りを巡る言い争いが聞かれました。";
+        else if (s.rivalTension >= 50) summary.phaseEventNote = "境界の向こうで、他部族の偵察らしき人影を見かけました。";
+        else if (s.factionTension >= 25) summary.phaseEventNote = "暮らしの格差に、わずかな不満の囁きが混じり始めています。";
+        else if (s.rivalTension >= 25) summary.phaseEventNote = "近隣部族との交易で、少し硬い空気が流れました。";
+        else if (phase === "late" && s.overhuntFactor >= 45) summary.phaseEventNote = "乱獲の影響で、森の足跡がまばらになっています。";
       }
 
-      if (phase === "late" && s.overhuntFactor >= 50 && !summary.phaseEventNote) summary.phaseEventNote = "乱獲の影響で獲物が減り始めています。";
-
+      // 8. 休養による回復
       let healBudget = restPeople;
       for (const p of s.residents) { if (healBudget <= 0) break; if (p.kind === "human" && p.health !== "fine") { p.health = "fine"; summary.healedCount += 1; healBudget -= 1; } }
 
+      // 9. 出生
       const cap = s.location === "mountain" ? env.maxPopCap + Math.floor(s.bonds.development * 0.2) : env.maxPopCap;
-      const totalFoodAfter = s.freshFood + s.preservedFoodBatches.reduce((sum, b) => sum + b.amount, 0);
+      const totalFoodAfter = s.freshFood + getTotalPreserved(s);
       if (s.residents.filter((r) => r.kind === "human").length < cap && totalFoodAfter > 16 && s.cleanWater > 10 && Math.random() < 0.34) {
         const sex = Math.random() < 0.5 ? "F" : "M";
         const baby = { id: `r_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`, name: generateUniqueName(s, sex), kind: "human", sex, age: 0, stage: "child", role: "helper", traits: [], health: "fine", lineage: 1, sinceSeason: s.seasonIndex };
@@ -1028,7 +1018,6 @@
         const r = Math.random();
         if (r < 0.16 && dogs.length) summary.sceneSfx = "bark";
         else if (r < 0.34) summary.sceneSfx = "laugh";
-        else if (r < 0.44 && s.bonds.virtue < 35) summary.sceneSfx = "quarrel";
       }
 
       if (Math.random() < 0.45) {
@@ -1037,6 +1026,7 @@
         else if (summary.celebration || s.bonds.virtue >= 60) summary.voiceLine = VOICE_LINES.satisfaction[Math.floor(Math.random() * VOICE_LINES.satisfaction.length)];
       }
 
+      // 10. 加齢・死去
       const survivors = [];
       for (const p of s.residents) {
         if (s.seasonIndex % 4 === 3) { p.age += 1; if (p.kind === "human") p.stage = p.age >= 60 ? "elder" : (p.age >= 15 ? "adult" : "child"); }
@@ -1046,20 +1036,25 @@
       }
       s.residents = survivors;
 
+      // 11. キズナ更新（すべて0〜100）
       const landDevMult = 1 - Math.min(0.3, s.landPressure * 0.003);
-      const devBoostFromDip = dipPeople * 0.6;
       s.bonds = {
-        population: clampBond(prevBonds.population * 0.7 + Math.min(100, s.residents.length * 1.4) * 0.3),
-        military: clampBond(prevBonds.military + guardPeople * 1.8 - 0.5),
-        diplomacy: clampBond(prevBonds.diplomacy + dipPeople * 2.4 + (tradeFoodDelta < 0 ? 3 : 0) - 0.4),
-        development: clampBond(prevBonds.development + (devPeople * 2.4 + devBoostFromDip) * env.mod.devMult * landDevMult - 0.3),
-        foodSelfSufficiency: clampBond(prevBonds.foodSelfSufficiency + procPeople * 1.8 + (summary.foodDelta >= 0 ? 1.5 : -3)),
-        medical: clampBond(prevBonds.medical + devPeople * 1.2 + summary.healedCount * 1.5 - 0.4),
-        virtue: clampBond(prevBonds.virtue + summary.births.length * 2 + (tradeFoodDelta < 0 ? 3 : 0) - summary.deaths.length * 2.5 - (summary.disaster === "faction_conflict" ? 4 : 0) - (totalFoodAfter <= 0 || s.cleanWater <= 0 ? 3 : 0))
+        military: clamp0100(prevBonds.military + guardPeople * 1.8 - 0.5),
+        diplomacy: clamp0100(prevBonds.diplomacy + dipPeople * 2.4 + (tradeFoodDelta < 0 ? 3 : 0) - 0.4),
+        development: clamp0100(prevBonds.development + (devPeople * 2.8 + dipPeople * 0.6) * env.mod.devMult * landDevMult),
+        foodSelfSufficiency: clamp0100(prevBonds.foodSelfSufficiency + procPeople * 1.8 + (summary.foodDelta >= 0 ? 1.5 : -3)),
+        medical: clamp0100(prevBonds.medical + devPeople * 1.2 + summary.healedCount * 1.5 - 0.4),
+        virtue: clamp0100(prevBonds.virtue + summary.births.length * 2 + (tradeFoodDelta < 0 ? 3 : 0) - summary.deaths.length * 2.5 - (summary.disaster === "faction_conflict" ? 4 : 0) - (totalFoodAfter <= 0 || s.cleanWater <= 0 ? 3 : 0))
       };
-      s.rivalPower = Math.min(120, s.rivalPower + (phase === "late" ? 1.5 : 1.0));
-      s.seasonIndex += 1;
 
+      // 設備の進化通知
+      const newTier = getStorageTier(s.bonds.development);
+      if (newTier.minDev > prevTier.minDev) {
+        summary.newTierNote = `開発が進み、「${newTier.waterName}」と「${newTier.foodName}」が完成しました！保管上限が増えています。`;
+        summary.celebration = true;
+      }
+
+      s.seasonIndex += 1;
       summary.endingSignal = evaluateEndingSignal(s);
       const featured = pickFeaturedResidents(s.residents, { seasonIndex: s.seasonIndex, eventsByResidentId, recentFeatured: s.recentFeatured });
       return { env, summary, featured, eventsByResidentId };
@@ -1067,10 +1062,10 @@
 
     function buildDailyStreamLogs({ year, env, summary, featured, eventsByResidentId }) {
       const seasonName = SEASON_LABELS[env.seasonKey];
-      const day1 = `${year}年目${seasonName}・上旬（1〜10日）：${NATURE_OPENINGS[env.location][env.seasonKey]}`;
+      const day1 = `${year}年目${seasonName}・上旬：${NATURE_OPENINGS[env.location][env.seasonKey]}`;
 
-      const midParts = [`${year}年目${seasonName}・中旬（11〜20日）：`];
-      if (summary.processedFood > 0) midParts.push(`保存食${summary.processedFood}を仕込み、`);
+      const midParts = [`${year}年目${seasonName}・中旬：`];
+      if (summary.processedFood > 0) midParts.push(`保存食${summary.processedFood}を器に仕込み、`);
       if (summary.healedCount > 0) midParts.push(`休養で${summary.healedCount}名が息を整え、`);
       if (summary.diplomacyNote) midParts.push(summary.diplomacyNote);
       if (featured.length) {
@@ -1085,9 +1080,8 @@
         midParts.push("それぞれの持ち場で黙々と手を動かしています。");
       }
 
-      const fSign = summary.foodDelta >= 0 ? `プラス${summary.foodDelta}` : `マイナス${Math.abs(summary.foodDelta)}`;
-      const wSign = summary.cleanWaterDelta >= 0 ? `プラス${summary.cleanWaterDelta}` : `マイナス${Math.abs(summary.cleanWaterDelta)}`;
-      const endParts = [`${year}年目${seasonName}・下旬（21〜30日）：食糧${fSign}、飲料水${wSign}。`];
+      const endParts = [`${year}年目${seasonName}・下旬：${summary.consumptionNote}`];
+      if (summary.newTierNote) endParts.push(summary.newTierNote);
       if (summary.expiredFood > 0) endParts.push(`保存食${summary.expiredFood}が期限切れになりました。`);
       if (summary.disaster && DISASTER_TEXT[summary.disaster]) endParts.push(DISASTER_TEXT[summary.disaster]);
       if (summary.phaseEventNote) endParts.push(summary.phaseEventNote);
@@ -1097,13 +1091,25 @@
       return [day1, midParts.join(""), endParts.join("")];
     }
 
-    function speakText(text) {
-      if (audioSettings["tts-mode"] !== "on" || !("speechSynthesis" in window)) return;
-      window.speechSynthesis.cancel();
-      const u = new SpeechSynthesisUtterance(text);
-      u.lang = "ja-JP";
-      u.rate = parseFloat(audioSettings["tts-rate"]) || 1.0;
-      window.speechSynthesis.speak(u);
+    // 読み上げ完了を待って次の文章へ進めるPromise
+    function speakAndWait(text) {
+      return new Promise((resolve) => {
+        if (audioSettings["tts-mode"] !== "on" || !("speechSynthesis" in window)) {
+          setTimeout(resolve, 4000);
+          return;
+        }
+        window.speechSynthesis.cancel();
+        const u = new SpeechSynthesisUtterance(text);
+        u.lang = "ja-JP";
+        u.rate = parseFloat(audioSettings["tts-rate"]) || 1.0;
+        let settled = false;
+        const done = () => { if (!settled) { settled = true; setTimeout(resolve, 450); } };
+        u.onend = done;
+        u.onerror = done;
+        // 読み上げが極端に長い/無反応な環境向けの安全弁
+        setTimeout(done, 18000);
+        window.speechSynthesis.speak(u);
+      });
     }
 
     function updateCurrentLog(text, tone = "normal", pushToHistory = true) {
@@ -1118,7 +1124,6 @@
       el.textContent = text;
       el.classList.toggle("warning", tone === "warning");
       el.classList.toggle("celebration", tone === "celebration");
-      speakText(text);
     }
 
     function renderAllocation() {
@@ -1146,8 +1151,10 @@
         minus.setAttribute("aria-label", `${def.label}を1名減らす`);
         minus.disabled = isAdvancingSeason || count <= 0;
         minus.addEventListener("click", () => {
+          if (isAdvancingSeason) return;
           allocation[def.key] = Math.max(0, (allocation[def.key] || 0) - 1);
-          playSceneSfx("click"); renderAllocation();
+          playSceneSfx("click");
+          renderAllocation();
         });
 
         const span = document.createElement("span"); span.className = "alloc-count"; span.textContent = `${count}名`;
@@ -1157,9 +1164,11 @@
         plus.setAttribute("aria-label", `${def.label}を1名増やす`);
         plus.disabled = isAdvancingSeason || remaining <= 0;
         plus.addEventListener("click", () => {
+          if (isAdvancingSeason) return;
           if (getWorkableCount(state) - getAssignedTotal() > 0) {
             allocation[def.key] = (allocation[def.key] || 0) + 1;
-            playSceneSfx("click"); renderAllocation();
+            playSceneSfx("click");
+            renderAllocation();
           }
         });
 
@@ -1184,13 +1193,18 @@
       const year = Math.floor(state.seasonIndex / 4) + 1;
       const season = SEASON_LABELS[SEASONS[state.seasonIndex % 4]];
       const phase = getDevelopmentPhase(state);
-      const pres = state.preservedFoodBatches.reduce((sum, b) => sum + b.amount, 0);
+      const pres = getTotalPreserved(state);
+      const tier = getStorageTier(state.bonds.development);
       const purifyPct = Math.round(getPurificationRate(state.bonds.development) * 100);
 
       document.getElementById("status-summary").textContent =
-        `${year}年目${season} ／ 人口${humans}名・犬${dogs}匹 ／ 食糧：生食${state.freshFood}・保存食${pres} ／ 飲料水${state.cleanWater}（基本浄化率${purifyPct}%）`;
+        `${year}年目${season} ／ 人口${humans}名・犬${dogs}匹 ／ 食糧：生食${state.freshFood}・保存食${pres}（上限${tier.foodCap}） ／ 水${state.cleanWater}（上限${tier.waterCap}・浄化率${purifyPct}%）`;
+
+      document.getElementById("facility-summary").textContent =
+        `保管設備：水＝${tier.waterName} ／ 食糧＝${tier.foodName}（保存期間${tier.ttl}季）`;
+
       document.getElementById("phase-summary").textContent =
-        `時代：${PHASE_LABELS[phase]} ／ 土地逼迫：${state.landPressure || 0} ／ 疫病リスク：${state.epidemicRisk || 0} ／ 乱獲：${state.overhuntFactor || 0} ／ 内紛の火種：${state.factionTension || 0}`;
+        `時代：${PHASE_LABELS[phase]} ／ 土地逼迫：${state.landPressure} ／ 疫病リスク：${state.epidemicRisk} ／ 乱獲：${state.overhuntFactor} ／ 内紛の火種：${state.factionTension} ／ 他部族の緊張：${state.rivalTension}`;
 
       const bondsEl = document.getElementById("bonds-list"); bondsEl.innerHTML = "";
       for (const k of BOND_KEYS) {
@@ -1237,8 +1251,7 @@
         historyTexts, savedAt: new Date().toLocaleString("ja-JP")
       };
       localStorage.setItem(SAVE_KEY, JSON.stringify(payload));
-      const msg = `セーブしました（${payload.savedAt}）。`;
-      document.getElementById("save-status-game").textContent = msg; speakText(msg);
+      document.getElementById("save-status-game").textContent = `セーブしました（${payload.savedAt}）。`;
     }
 
     function loadGame() {
@@ -1251,7 +1264,7 @@
         return;
       }
       const payload = JSON.parse(raw);
-      state = { landPressure: 0, factionTension: 0, epidemicRisk: 0, overhuntFactor: 0, ...payload.state, usedNames: new Set(payload.state.usedNames || []) };
+      state = { landPressure: 0, factionTension: 0, rivalTension: 0, epidemicRisk: 0, overhuntFactor: 0, ...payload.state, usedNames: new Set(payload.state.usedNames || []) };
       state.preservedFoodBatches = state.preservedFoodBatches || [];
       allocation = payload.allocation || { hunt: 2, water: 1, dev: 0, process: 0, guard: 1, diplomacy: 0, rest: 0 };
       showScreen("game", "#game-heading");
@@ -1260,9 +1273,9 @@
       document.getElementById("current-log").textContent = payload.currentLog || "";
       document.getElementById("restart-btn").classList.add("hidden");
       setTurnControlsLocked(false);
-      const msg = `セーブデータを読み込みました（${payload.savedAt}）。`;
-      document.getElementById("save-status-game").textContent = msg;
-      bgmEngine.applyModeSetting("peace"); renderUI(); speakText(msg);
+      document.getElementById("save-status-game").textContent = `セーブデータを読み込みました（${payload.savedAt}）。`;
+      bgmEngine.applyModeSetting("peace");
+      renderUI();
     }
 
     function deleteSave() {
@@ -1286,9 +1299,9 @@
       };
       state = {
         location: document.getElementById("location-select").value, goal: document.getElementById("goal-select").value,
-        seasonIndex: 0, freshFood: 26, preservedFoodBatches: [], cleanWater: 16, rivalPower: 26,
-        landPressure: 0, factionTension: 0, epidemicRisk: 8, overhuntFactor: 0,
-        bonds: { population: 12, military: 15, diplomacy: 12, development: 14, foodSelfSufficiency: 40, medical: 25, virtue: 45 },
+        seasonIndex: 0, freshFood: 20, preservedFoodBatches: [], cleanWater: 11,
+        landPressure: 0, factionTension: 0, rivalTension: 0, epidemicRisk: 8, overhuntFactor: 0,
+        bonds: { military: 12, diplomacy: 10, development: 8, foodSelfSufficiency: 35, medical: 20, virtue: 45 },
         recentFeatured: {}, residents: []
       };
       state.residents = createInitialResidents(state, inputNames);
@@ -1297,7 +1310,7 @@
       document.getElementById("history-log").innerHTML = "";
       document.getElementById("restart-btn").classList.add("hidden");
       setTurnControlsLocked(false);
-      updateCurrentLog(`1年目春、${LOCATION_LABELS[state.location]}の集落。家族6名と犬1匹で暮らしが始まりました。働ける4名を配分して季節を進めてください。`, "normal", false);
+      updateCurrentLog(`1年目春、${LOCATION_LABELS[state.location]}の集落。家族6名と犬1匹で暮らしが始まりました。`, "normal", false);
       playSceneSfx("click"); bgmEngine.applyModeSetting("peace"); renderUI();
     });
 
@@ -1307,10 +1320,9 @@
       playSceneSfx("click"); renderAllocation();
     });
 
-    // 約12秒かけて上旬・中旬・下旬の出来事を順に流す（1ヶ月＝10〜15秒）
-    document.getElementById("advance-turn-btn").addEventListener("click", () => {
+    document.getElementById("advance-turn-btn").addEventListener("click", async () => {
       if (!state || isAdvancingSeason) return;
-      clearSeasonTimers();
+      abortStream = false;
       isAdvancingSeason = true;
       setTurnControlsLocked(true);
 
@@ -1322,7 +1334,6 @@
       const isCrisis = Boolean(res.summary.disaster) || ["merged", "merged_warning", "collapsed", "collapsed_warning"].includes(sig);
       const isVictory = ["victory_survive", "victory_pop"].includes(sig);
       const isCelebration = !isCrisis && (res.summary.celebration || isVictory);
-
       const tone = isCrisis ? "warning" : (isCelebration ? "celebration" : "normal");
       const autoTrack = isCrisis ? "crisis" : (isCelebration ? "celebration" : "peace");
 
@@ -1330,31 +1341,29 @@
       playAmbientWind(seasonKeyBefore);
       playSceneSfx("birds");
       updateCurrentLog(day1, "normal", true);
+      await speakAndWait(day1);
+      if (abortStream || !state) return;
 
-      const t2 = setTimeout(() => {
-        if (!state) return;
-        const dogsAlive = state.residents.some((r) => r.kind === "dog");
-        playSceneSfx(res.summary.celebration ? "laugh" : (dogsAlive ? "bark" : "click"));
-        updateCurrentLog(day2, isCelebration && !isCrisis ? "celebration" : "normal", false);
-      }, 4200);
+      const dogsAlive = state.residents.some((r) => r.kind === "dog");
+      playSceneSfx(res.summary.celebration ? "laugh" : (dogsAlive ? "bark" : "click"));
+      updateCurrentLog(day2, isCelebration && !isCrisis ? "celebration" : "normal", false);
+      await speakAndWait(day2);
+      if (abortStream || !state) return;
 
-      const t3 = setTimeout(() => {
-        if (!state) return;
-        bgmEngine.applyModeSetting(autoTrack);
-        playSceneSfx(res.summary.sceneSfx);
-        updateCurrentLog(day3, tone, false);
-        renderUI();
-        isAdvancingSeason = false;
+      bgmEngine.applyModeSetting(autoTrack);
+      playSceneSfx(res.summary.sceneSfx);
+      updateCurrentLog(day3, tone, false);
+      renderUI();
+      await speakAndWait(day3);
+      if (abortStream || !state) return;
 
-        if (["merged", "collapsed", "victory_survive", "victory_pop"].includes(sig)) {
-          document.getElementById("advance-turn-btn").disabled = true;
-          document.getElementById("restart-btn").classList.remove("hidden");
-        } else {
-          setTurnControlsLocked(false);
-        }
-      }, 8800);
-
-      seasonTimers.push(t2, t3);
+      isAdvancingSeason = false;
+      if (["merged", "collapsed", "victory_survive", "victory_pop"].includes(sig)) {
+        document.getElementById("advance-turn-btn").disabled = true;
+        document.getElementById("restart-btn").classList.remove("hidden");
+      } else {
+        setTurnControlsLocked(false);
+      }
     });
 
     document.getElementById("save-btn").addEventListener("click", saveGame);
