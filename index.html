@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>太古の絆 — 季節助言・音声再生・犬探索バランス修正版</title>
+  <title>太古の絆 — 担当村人選択・得意な人の名乗り出版</title>
   <style>
     :root {
       --bg: #000000;
@@ -50,10 +50,12 @@
     input, select, button {
       font: inherit; padding: 9px 12px; border-radius: 6px; border: 2px solid var(--border);
     }
-    input, select { width: 100%; background: #000000; color: #ffffff; }
+    input[type="text"], input[type="range"], select { width: 100%; background: #000000; color: #ffffff; }
+    input[type="checkbox"] { width: 1.2rem; height: 1.2rem; padding: 0; accent-color: var(--focus); cursor: pointer; }
     button { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); cursor: pointer; font-weight: 700; }
     button:disabled { opacity: 0.45; cursor: not-allowed; }
     button.secondary { background: var(--accent-soft); color: var(--ink); border-color: var(--border); }
+    button.small { padding: 4px 10px; font-size: 0.92rem; }
     button:focus-visible, input:focus-visible, select:focus-visible, summary:focus-visible, h1:focus-visible, h2:focus-visible {
       outline: 4px solid var(--focus); outline-offset: 2px;
     }
@@ -68,6 +70,15 @@
     .advice-box {
       margin-top: 10px; padding: 10px 12px; border: 1px dashed var(--focus); background: #050508;
     }
+    .volunteer-box {
+      margin: 10px 0; padding: 10px 12px; border: 2px solid var(--good-border);
+      border-radius: 6px; background: var(--good-bg);
+    }
+    .volunteer-list { list-style: none; padding: 0; margin: 6px 0 0; display: grid; gap: 6px; }
+    .volunteer-item {
+      display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center;
+      gap: 8px; padding: 6px 8px; border: 1px solid var(--good-border); border-radius: 6px; background: #000000;
+    }
     .forecast-box {
       margin: 0 0 10px; padding: 9px 12px; border: 1px solid var(--border); border-radius: 6px;
       background: #050508; font-weight: 700;
@@ -78,17 +89,27 @@
       margin: 6px 0 8px; padding: 8px 10px; border: 1px solid var(--border); border-radius: 6px;
       background: #000000; font-size: 0.96rem;
     }
-    .alloc-list { display: grid; gap: 8px; margin: 10px 0 12px; }
+    .alloc-list { display: grid; gap: 10px; margin: 10px 0 12px; }
     .alloc-row {
-      display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center;
-      gap: 8px; padding: 10px 12px; border: 1px solid var(--border); border-radius: 6px; background: #000000;
+      display: grid; gap: 8px; padding: 10px 12px; border: 1px solid var(--border); border-radius: 6px; background: #000000;
     }
+    .alloc-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px; }
     .alloc-info { flex: 1 1 280px; }
     .alloc-title { font-weight: 700; }
     .alloc-desc { font-size: 0.92rem; color: var(--muted); }
-    .alloc-controls { display: flex; align-items: center; gap: 8px; }
-    .alloc-controls button { min-width: 44px; padding: 6px 12px; }
-    .alloc-count { min-width: 3.5rem; text-align: center; font-weight: 700; }
+    .alloc-count { min-width: 4.5rem; text-align: right; font-weight: 700; }
+    .worker-picker {
+      border: 1px solid #3f3f46; padding: 8px 10px; margin: 0; background: #0b0b0c;
+    }
+    .worker-grid {
+      display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 6px 10px; margin-top: 8px;
+    }
+    .worker-option {
+      display: flex; align-items: center; gap: 8px; font-weight: 400; margin: 0;
+      padding: 6px 8px; border: 1px solid #3f3f46; border-radius: 6px; background: #000000; cursor: pointer;
+    }
+    .worker-option.disabled { opacity: 0.45; cursor: not-allowed; }
+    .worker-option.recommended { border-color: var(--focus); }
     .bonds-list {
       list-style: none; padding: 0; margin: 8px 0 0;
       display: grid; grid-template-columns: repeat(auto-fit, minmax(175px, 1fr)); gap: 6px 12px;
@@ -232,14 +253,23 @@
         </details>
       </section>
 
-      <!-- 2. 人員配分 -->
+      <!-- 2. 人員配分・担当村人の選択 -->
       <section aria-labelledby="action-heading">
-        <h2 id="action-heading">今期の人員配分（次の行動）</h2>
+        <h2 id="action-heading">今期の人員配分（担当する村人を選ぶ）</h2>
         <p id="alloc-summary" role="status" aria-live="polite" style="margin: 0 0 8px;"></p>
 
+        <!-- 得意な村人の名乗り出 -->
+        <div id="volunteer-box" class="volunteer-box hidden" aria-live="polite">
+          <div class="alloc-head">
+            <strong>今期、自ら名乗り出た村人たち</strong>
+            <button type="button" id="accept-all-volunteers-btn" class="small">全員の申し出を受け入れる</button>
+          </div>
+          <ul id="volunteer-list" class="volunteer-list"></ul>
+        </div>
+
         <div class="actions" style="margin-bottom: 10px;">
-          <button type="button" id="alloc-auto-btn" class="secondary">バランス配分（自動）</button>
-          <button type="button" id="alloc-clear-btn" class="secondary">すべて0に戻す</button>
+          <button type="button" id="alloc-auto-btn" class="secondary">得意な順に自動配分</button>
+          <button type="button" id="alloc-clear-btn" class="secondary">すべて解除する</button>
         </div>
 
         <div id="alloc-list" class="alloc-list"></div>
@@ -356,7 +386,7 @@
   </main>
 
   <script>
-    const SAVE_KEY = "kizuna_village_save_v10";
+    const SAVE_KEY = "kizuna_village_save_v12";
     const SEASONS = ["spring", "summer", "autumn", "winter"];
     const SEASON_LABELS = { spring: "春", summer: "夏", autumn: "秋", winter: "冬" };
     const SEASON_PHRASE = {
@@ -383,13 +413,13 @@
       calm: "穏やか", herb_eye: "薬草の知識", scout: "索敵上手"
     };
     const ALLOC_DEFS = [
-      { key: "hunt", label: "狩り・採集", desc: "春・秋は実り豊か、冬は厳しめ。余剰分は自律行動でも補完" },
-      { key: "water", label: "治水作業", desc: "水の確保・浄化率上昇。夏の酷暑での蒸発減も抑える" },
-      { key: "dev", label: "開発", desc: "開発・医療上昇。骨→木→陶器→銅→鉄→ため池・食料庫へ進化" },
-      { key: "process", label: "加工", desc: "生食を保存食へ変換し、夏や冬の備えにする" },
-      { key: "guard", label: "見張り・見守り", desc: "外敵と内紛の火種を下げ、軍事上昇" },
-      { key: "diplomacy", label: "近隣と交流・外交", desc: "徳が高いほど交易・援助・緊張緩和の効果が伸びる" },
-      { key: "rest", label: "休養", desc: "病や怪我人を回復させ、徳の低下を防ぐ" }
+      { key: "hunt", label: "狩り・採集", desc: "狩人・採取・索敵上手・力持ちが活躍。春・秋は実り豊か", line: "狩りと採集なら任せてくれ！" },
+      { key: "water", label: "治水作業", desc: "水汲み・開発・足が速い人が活躍。水の確保と浄化率上昇", line: "水場の整備は私に任せて！" },
+      { key: "dev", label: "開発", desc: "開発・医療・薬草の知識が活躍。骨→木→陶器→銅→鉄→ため池へ進化", line: "新しい道具や施設づくり、手伝わせてほしい。" },
+      { key: "process", label: "加工", desc: "採取・穏やか・薬草の知識が活躍。生食を保存食へ変換", line: "保存食の仕込みなら手際よくできるよ。" },
+      { key: "guard", label: "見張り・見守り", desc: "守り・狩人・力持ち・索敵上手が活躍。外敵と内紛を抑制", line: "集落の守りは引き受けた。" },
+      { key: "diplomacy", label: "近隣と交流・外交", desc: "長老・穏やか・徳が高いほど交易・援助・緊張緩和が伸びる", line: "近隣との語らいなら私が行こう。" },
+      { key: "rest", label: "休養", desc: "医療・穏やか・薬草の知識が活躍。回復時に徳が+1〜2程度増加", line: "仲間の看病と休養は私に任せて。" }
     ];
     const STORAGE_TIERS = [
       { minDev: 90, waterName: "ため池と水路", foodName: "食料庫", waterCap: 140, foodCap: 160, ttl: 6 },
@@ -469,7 +499,10 @@
     const REGION_TAGS = ["川","山","森","谷","丘","浜","風","陽","霧","星"];
 
     let state = null;
-    let allocation = { hunt: 2, water: 1, dev: 0, process: 0, guard: 1, diplomacy: 0, rest: 0 };
+    // 手動割り当て：jobKey -> residentId[]
+    let assignedWorkers = { hunt: [], water: [], dev: [], process: [], guard: [], diplomacy: [], rest: [] };
+    // 今期の名乗り出（立候補）：[{ residentId, name, jobKey, score, line }]
+    let currentVolunteers = [];
     let audioCtx = null;
     let isAdvancingSeason = false;
     let abortStream = false;
@@ -708,35 +741,186 @@
       const seasonKey = SEASONS[s.seasonIndex % 4];
       return { location: s.location, seasonKey, mod: ENV_MODIFIERS[s.location][seasonKey], maxPopCap: ENV_MODIFIERS[s.location].maxPopCap };
     }
-    function getWorkableCount(s) { return s.residents.filter((r) => r.kind === "human" && (r.stage === "adult" || r.stage === "elder")).length; }
-    function getAssignedTotal() { return ALLOC_DEFS.reduce((sum, d) => sum + (allocation[d.key] || 0), 0); }
+
+    function getWorkableStats(s) {
+      const humans = s.residents.filter((r) => r.kind === "human" && (r.stage === "adult" || r.stage === "elder"));
+      let exact = 0, sickExcluded = 0, tiredHalf = 0;
+      for (const p of humans) {
+        if (p.health === "sick" || p.health === "critical") { sickExcluded += 1; continue; }
+        if (p.health === "tired") { exact += 0.5; tiredHalf += 1; continue; }
+        exact += 1;
+      }
+      return {
+        workable: Math.floor(exact),
+        sickExcluded,
+        tiredHalf,
+        candidates: humans.filter((p) => p.health !== "sick" && p.health !== "critical")
+      };
+    }
+    function getWorkableCount(s) { return getWorkableStats(s).workable; }
+
+    function getPersonJobScore(person, jobKey) {
+      let score = person.stage === "elder" ? 0.92 : 1.05;
+      const traits = new Set(person.traits || []);
+      const role = person.role;
+      if (jobKey === "hunt") {
+        if (role === "hunter") score += 0.35;
+        if (role === "gatherer") score += 0.22;
+        if (traits.has("strong")) score += 0.18;
+        if (traits.has("scout")) score += 0.16;
+        if (traits.has("swift")) score += 0.12;
+      } else if (jobKey === "water") {
+        if (role === "water") score += 0.35;
+        if (role === "builder") score += 0.18;
+        if (traits.has("swift")) score += 0.18;
+        if (traits.has("strong")) score += 0.12;
+      } else if (jobKey === "dev") {
+        if (role === "builder") score += 0.35;
+        if (role === "healer") score += 0.18;
+        if (traits.has("herb_eye")) score += 0.18;
+        if (traits.has("calm")) score += 0.12;
+      } else if (jobKey === "process") {
+        if (role === "gatherer") score += 0.28;
+        if (role === "healer") score += 0.18;
+        if (traits.has("calm")) score += 0.20;
+        if (traits.has("herb_eye")) score += 0.16;
+      } else if (jobKey === "guard") {
+        if (role === "guard") score += 0.38;
+        if (role === "hunter") score += 0.18;
+        if (traits.has("strong")) score += 0.18;
+        if (traits.has("scout")) score += 0.16;
+      } else if (jobKey === "diplomacy") {
+        if (role === "elder_advisor") score += 0.38;
+        if (traits.has("calm")) score += 0.24;
+        if (traits.has("founder")) score += 0.12;
+      } else if (jobKey === "rest") {
+        if (role === "healer") score += 0.38;
+        if (role === "elder_advisor") score += 0.18;
+        if (traits.has("herb_eye")) score += 0.24;
+        if (traits.has("calm")) score += 0.16;
+      }
+      if (person.health === "tired") score *= 0.85;
+      return score;
+    }
+
+    function clearAssignedInvalidWorkers() {
+      if (!state) return;
+      const validIds = new Set(getWorkableStats(state).candidates.map((p) => p.id));
+      const seen = new Set();
+      for (const def of ALLOC_DEFS) {
+        const list = (assignedWorkers[def.key] || []).filter((id) => {
+          if (!validIds.has(id) || seen.has(id)) return false;
+          seen.add(id);
+          return true;
+        });
+        assignedWorkers[def.key] = list;
+      }
+    }
+
+    function getAssignedJobOfPerson(personId) {
+      for (const def of ALLOC_DEFS) {
+        if ((assignedWorkers[def.key] || []).includes(personId)) return def.key;
+      }
+      return null;
+    }
+
+    function getAssignedTotal() {
+      return ALLOC_DEFS.reduce((sum, d) => sum + (assignedWorkers[d.key] || []).length, 0);
+    }
+
+    function buildAllocCountsFromAssigned() {
+      const counts = {};
+      for (const def of ALLOC_DEFS) counts[def.key] = (assignedWorkers[def.key] || []).length;
+      return counts;
+    }
+
+    function computeEfficiencyFromAssigned(s) {
+      const mapById = new Map(s.residents.map((r) => [r.id, r]));
+      const result = {};
+      for (const def of ALLOC_DEFS) {
+        const ids = assignedWorkers[def.key] || [];
+        const people = ids.map((id) => mapById.get(id)).filter(Boolean);
+        const avg = people.length > 0
+          ? people.reduce((sum, p) => sum + getPersonJobScore(p, def.key), 0) / people.length
+          : 1.0;
+        result[def.key] = {
+          count: people.length,
+          mult: Math.max(0.75, Math.min(1.55, avg)),
+          names: people.map((p) => p.name)
+        };
+      }
+      return result;
+    }
+
+    // 得意な村人の名乗り出（立候補）リストを生成
+    function generateVolunteers(s) {
+      const candidates = getWorkableStats(s).candidates;
+      if (candidates.length === 0) return [];
+      const sickCount = s.residents.filter((r) => r.kind === "human" && (r.health === "sick" || r.health === "critical")).length;
+      const priorityJobs = [];
+      if (sickCount > 0) priorityJobs.push("rest");
+      priorityJobs.push("hunt", "water", "guard", "dev", "process", "diplomacy");
+
+      const picks = [];
+      const used = new Set();
+      for (const jobKey of priorityJobs) {
+        if (picks.length >= 3) break;
+        const ranked = candidates
+          .filter((p) => !used.has(p.id))
+          .map((p) => ({ p, score: getPersonJobScore(p, jobKey) }))
+          .sort((a, b) => b.score - a.score);
+        if (ranked.length === 0 || ranked[0].score < 1.15) continue;
+        const top = ranked[0];
+        const def = ALLOC_DEFS.find((d) => d.key === jobKey);
+        used.add(top.p.id);
+        picks.push({
+          residentId: top.p.id,
+          name: top.p.name,
+          jobKey,
+          jobLabel: def.label,
+          score: top.score,
+          line: def.line
+        });
+      }
+      return picks;
+    }
+
+    function assignWorkerToJob(residentId, jobKey) {
+      for (const def of ALLOC_DEFS) {
+        assignedWorkers[def.key] = (assignedWorkers[def.key] || []).filter((id) => id !== residentId);
+      }
+      assignedWorkers[jobKey].push(residentId);
+    }
 
     function setAutoBalancedAllocation() {
       if (!state) return;
-      const total = getWorkableCount(state);
-      allocation = { hunt: 0, water: 0, dev: 0, process: 0, guard: 0, diplomacy: 0, rest: 0 };
-      const sickCount = state.residents.filter((r) => r.kind === "human" && r.health !== "fine").length;
-      let rem = total;
-      const take = (key, count) => { const n = Math.min(rem, count); allocation[key] += n; rem -= n; };
-      if (sickCount > 0) take("rest", Math.min(sickCount, Math.max(1, Math.floor(total * 0.25))));
-      take("hunt", Math.max(1, Math.round(total * 0.35)));
-      take("water", Math.max(1, Math.round(total * 0.2)));
-      if (rem > 0) take("guard", Math.max(1, Math.round(total * 0.15)));
-      if (rem > 0 && state.freshFood >= 8) take("process", Math.min(rem, Math.max(1, Math.round(total * 0.12))));
-      if (rem > 0) take("dev", Math.max(1, Math.round(rem * 0.5)));
-      if (rem > 0) take("diplomacy", rem);
-      renderAllocation();
-    }
-    function clampAllocationToWorkable() {
-      if (!state) return;
+      assignedWorkers = { hunt: [], water: [], dev: [], process: [], guard: [], diplomacy: [], rest: [] };
+      const pool = [...getWorkableStats(state).candidates];
+      const used = new Set();
+      const sickCount = state.residents.filter((r) => r.kind === "human" && (r.health === "sick" || r.health === "critical")).length;
       const max = getWorkableCount(state);
-      let over = getAssignedTotal() - max;
-      if (over <= 0) return;
-      for (const k of ["diplomacy", "process", "dev", "guard", "rest", "water", "hunt"]) {
-        if (over <= 0) break;
-        const cut = Math.min(allocation[k] || 0, over);
-        allocation[k] -= cut; over -= cut;
-      }
+
+      const pickBestFor = (jobKey, count) => {
+        for (let i = 0; i < count; i++) {
+          if (used.size >= max) break;
+          const ranked = pool
+            .filter((p) => !used.has(p.id))
+            .map((p) => ({ p, score: getPersonJobScore(p, jobKey) }))
+            .sort((a, b) => b.score - a.score);
+          if (ranked.length === 0) break;
+          used.add(ranked[0].p.id);
+          assignedWorkers[jobKey].push(ranked[0].p.id);
+        }
+      };
+
+      if (sickCount > 0) pickBestFor("rest", Math.min(sickCount, Math.max(1, Math.floor(max * 0.3))));
+      pickBestFor("hunt", Math.max(1, Math.round(max * 0.35)));
+      pickBestFor("water", Math.max(1, Math.round(max * 0.2)));
+      pickBestFor("guard", Math.max(1, Math.round(max * 0.15)));
+      if (state.freshFood >= 8) pickBestFor("process", 1);
+      pickBestFor("dev", Math.max(0, Math.round((max - used.size) * 0.5)));
+      pickBestFor("diplomacy", max - used.size);
+      renderAllocation();
     }
 
     function addResidentEvent(map, id, key) { if (!id || !key) return; map[id] = map[id] || []; if (!map[id].includes(key)) map[id].push(key); }
@@ -832,22 +1016,24 @@
       return { eatenTotal: need - rem, fromFresh, fromPreserved };
     }
 
-    function estimateSeasonForecast(s, alloc) {
+    function estimateSeasonForecast(s) {
       const env = getSeasonEnv(s);
+      const effMap = computeEfficiencyFromAssigned(s);
+      const alloc = buildAllocCountsFromAssigned();
       const allHumans = s.residents.filter((r) => r.kind === "human");
-      const dogs = s.residents.filter((r) => r.kind === "dog" && r.health !== "sick");
+      const dogs = s.residents.filter((r) => r.kind === "dog" && r.health !== "sick" && r.health !== "critical");
       const huntPeople = alloc.hunt || 0, waterPeople = alloc.water || 0, procPeople = alloc.process || 0;
       const overhuntPenalty = 1 - Math.min(0.45, (s.overhuntFactor || 0) * 0.0045);
-      const huntMult = (1 + huntPeople * 0.06) * env.mod.foodMult * overhuntPenalty;
+      const huntMult = (1 + huntPeople * 0.06) * env.mod.foodMult * overhuntPenalty * effMap.hunt.mult;
       const dogCfg = DOG_SCOUT_CHANCE[env.seasonKey];
       const dogExpectedFood = dogs.length * dogCfg.foodProb * (dogCfg.foodBase + dogCfg.foodPerDog * 0.5);
       const harvested = Math.round((huntPeople * 4.2 + dogExpectedFood + 1.5) * huntMult);
       const expiringSoon = s.preservedFoodBatches.filter((b) => b.ttl <= 1).reduce((sum, b) => sum + b.amount, 0);
       const foodNeed = Math.max(4, Math.round(allHumans.length * 1.25));
       let foodNet = harvested - foodNeed - expiringSoon;
-      if (procPeople > 0 && expiringSoon > 0) foodNet += Math.min(expiringSoon, procPeople * 2);
+      if (procPeople > 0 && expiringSoon > 0) foodNet += Math.min(expiringSoon, Math.round(procPeople * 2 * effMap.process.mult));
       const totalFoodNow = s.freshFood + getTotalPreserved(s);
-      const rawWater = Math.max(3, Math.round(env.mod.rawWaterGain + huntPeople * 0.8 + waterPeople * 4.5));
+      const rawWater = Math.max(3, Math.round((env.mod.rawWaterGain + huntPeople * 0.8 + waterPeople * 4.5) * effMap.water.mult));
       const effectivePurify = Math.min(0.92, getPurificationRate(s.bonds.development) + waterPeople * 0.04);
       const purifiedGain = Math.floor(rawWater * effectivePurify) - (env.mod.heatEvap || 0);
       const waterNeed = Math.max(4, Math.round(allHumans.length * 1.25));
@@ -886,16 +1072,17 @@
       const name = elder ? elder.name : "長老";
       const seasonKey = SEASONS[s.seasonIndex % 4];
       const phrase = SEASON_PHRASE[seasonKey];
-      const sick = s.residents.filter((r) => r.kind === "human" && r.health !== "fine").length;
-      if (sick > 0) return `${name}の助言：「${phrase}に病や怪我人を放置すれば徳が下がる。休養に人を割いて守るのじゃ。」`;
+      const sick = s.residents.filter((r) => r.kind === "human" && (r.health === "sick" || r.health === "critical")).length;
+      if (sick > 0) return `${name}の助言：「${phrase}に病や怪我人を放置すれば徳が下がり、働き手も減る。休養に人を割いて守るのじゃ。」`;
       if (s.factionTension >= 50) return `${name}の助言：「${phrase}でも内紛の火種がくすぶっておる。見張りと徳を高める行いで鎮めよ。」`;
       if (s.rivalTension >= 50) return `${name}の助言：「${phrase}じゃが他部族との空気が険しい。徳を磨き、外交と見張りで備えるのじゃ。」`;
-      if (seasonKey === "spring" || seasonKey === "autumn") return `${name}の助言：「${phrase}じゃ。狩りや加工で器を満たし、夏と冬に備えよ。」`;
+      if (seasonKey === "spring" || seasonKey === "autumn") return `${name}の助言：「${phrase}じゃ。名乗り出た得意な者を活かし、夏と冬に備えよ。」`;
       if (seasonKey === "summer") return `${name}の助言：「${phrase}じゃ。水場と保存食を切らさず、お盆には先人の墓参りも忘れぬようにな。」`;
       return `${name}の助言：「${phrase}じゃが、蓄えた水と保存食、そして仲間の絆で凌げるぞ。」`;
     }
 
-    function stepSeason(s, alloc) {
+    function stepSeason(s) {
+      clearAssignedInvalidWorkers();
       const eventsByResidentId = {};
       const prevBonds = { ...s.bonds };
       const prevWorkable = getWorkableCount(s);
@@ -904,7 +1091,7 @@
       const prevTier = getStorageTier(s.bonds.development);
       const allHumans = s.residents.filter((r) => r.kind === "human");
       const humansCount = allHumans.length;
-      const dogs = s.residents.filter((r) => r.kind === "dog" && r.health !== "sick");
+      const dogs = s.residents.filter((r) => r.kind === "dog" && r.health !== "sick" && r.health !== "critical");
 
       const summary = {
         phase, foodDelta: 0, cleanWaterDelta: 0, births: [], deaths: [], joined: [],
@@ -916,22 +1103,10 @@
         phaseEventNote: "", newTierNote: "", consumptionNote: ""
       };
 
-      const workableTotal = getWorkableCount(s);
-      const assignedTotal = ALLOC_DEFS.reduce((sum, d) => sum + (alloc[d.key] || 0), 0);
-      const effAlloc = { ...alloc };
-      const idle = Math.max(0, workableTotal - assignedTotal);
-      if (idle > 0) {
-        const sick = s.residents.filter((r) => r.kind === "human" && r.health !== "fine").length;
-        let rem = idle, h = 0, w = 0, r = 0, g = 0;
-        if (sick > 0) { r = Math.min(rem, sick); effAlloc.rest += r; rem -= r; }
-        h = Math.ceil(rem * 0.5); effAlloc.hunt += h; rem -= h;
-        w = Math.ceil(rem * 0.5); effAlloc.water += w; rem -= w;
-        g = rem; effAlloc.guard += g;
-        summary.autoWorkNote = `割り振り忘れの${idle}名が自主的に動き（狩り${h}・治水${w}・休養${r}・見張り${g}）、集落を支えました。`;
-      }
-
-      const huntPeople = effAlloc.hunt || 0, waterPeople = effAlloc.water || 0, devPeople = effAlloc.dev || 0;
-      const procPeople = effAlloc.process || 0, guardPeople = effAlloc.guard || 0, dipPeople = effAlloc.diplomacy || 0, restPeople = effAlloc.rest || 0;
+      const effMap = computeEfficiencyFromAssigned(s);
+      const alloc = buildAllocCountsFromAssigned();
+      const huntPeople = alloc.hunt || 0, waterPeople = alloc.water || 0, devPeople = alloc.dev || 0;
+      const procPeople = alloc.process || 0, guardPeople = alloc.guard || 0, dipPeople = alloc.diplomacy || 0, restPeople = alloc.rest || 0;
 
       const variance = () => 0.9 + Math.random() * 0.22;
       for (const b of s.preservedFoodBatches) b.ttl -= 1;
@@ -939,7 +1114,6 @@
       summary.expiredFood = expired.reduce((sum, b) => sum + b.amount, 0);
       s.preservedFoodBatches = s.preservedFoodBatches.filter((b) => b.ttl > 0);
 
-      // 犬の探索：季節ごとの確率・数値に下方調整
       if (dogs.length > 0) {
         const leadDog = dogs[0];
         const cfg = DOG_SCOUT_CHANCE[env.seasonKey];
@@ -955,7 +1129,7 @@
       }
 
       const overhuntPenalty = 1 - Math.min(0.45, (s.overhuntFactor || 0) * 0.0045);
-      const huntMult = (1 + huntPeople * 0.06) * env.mod.foodMult * overhuntPenalty * variance();
+      const huntMult = (1 + huntPeople * 0.06) * env.mod.foodMult * overhuntPenalty * effMap.hunt.mult * variance();
       const harvested = Math.round((huntPeople * 4.2 + 1.5) * huntMult);
       s.freshFood += harvested;
       if (huntPeople >= 2 && harvested >= 14) {
@@ -965,11 +1139,11 @@
       }
 
       if (procPeople > 0 && s.freshFood > 0) {
-        const convertCap = Math.min(s.freshFood, Math.round(procPeople * (4 + s.bonds.development * 0.05) * variance()));
+        const convertCap = Math.min(s.freshFood, Math.round(procPeople * (4 + s.bonds.development * 0.05) * effMap.process.mult * variance()));
         if (convertCap > 0) { s.freshFood -= convertCap; s.preservedFoodBatches.push({ amount: convertCap, ttl: prevTier.ttl }); summary.processedFood = convertCap; }
       }
 
-      const rawWater = Math.max(3, Math.round((env.mod.rawWaterGain + huntPeople * 0.8 + waterPeople * 4.5) * variance()));
+      const rawWater = Math.max(3, Math.round((env.mod.rawWaterGain + huntPeople * 0.8 + waterPeople * 4.5) * effMap.water.mult * variance()));
       const effectivePurify = Math.min(0.92, getPurificationRate(s.bonds.development) + waterPeople * 0.04);
       const purifiedGain = Math.floor(rawWater * effectivePurify);
       s.cleanWater = Math.max(0, s.cleanWater + purifiedGain - (env.mod.heatEvap || 0));
@@ -980,19 +1154,19 @@
         const needFood = Math.max(4, Math.round(humansCount * 1.25));
         const needWater = Math.max(4, Math.round(humansCount * 1.25));
         if (totalFoodNow < needFood || s.cleanWater < needWater) {
-          const gainF = totalFoodNow < needFood ? Math.round(dipPeople * 2.5 * virtueFactor * variance()) : 0;
-          const gainW = s.cleanWater < needWater ? Math.round(dipPeople * 2.5 * virtueFactor * variance()) : 0;
+          const gainF = totalFoodNow < needFood ? Math.round(dipPeople * 2.5 * virtueFactor * effMap.diplomacy.mult * variance()) : 0;
+          const gainW = s.cleanWater < needWater ? Math.round(dipPeople * 2.5 * virtueFactor * effMap.diplomacy.mult * variance()) : 0;
           s.freshFood += gainF; s.cleanWater += gainW;
           summary.diplomacyNote = `徳の信頼もあり、交易で食糧${gainF}と水${gainW}を得ました。`;
         } else if (s.freshFood >= needFood + 10) {
           const aid = Math.min(6, dipPeople * 2);
           s.freshFood -= aid;
-          s.rivalTension = clamp0100((s.rivalTension || 0) - Math.round(6 * virtueFactor));
+          s.rivalTension = clamp0100((s.rivalTension || 0) - Math.round(6 * virtueFactor * effMap.diplomacy.mult));
           summary.diplomacyNote = `余剰食糧${aid}を近隣へ分け、徳が深まりました。`;
           summary.celebration = true;
         }
         const cap = s.location === "mountain" ? env.maxPopCap + Math.floor(s.bonds.development * 0.2) : env.maxPopCap;
-        if (humansCount < cap && Math.random() < Math.min(0.55, dipPeople * 0.14 * virtueFactor)) {
+        if (humansCount < cap && Math.random() < Math.min(0.55, dipPeople * 0.14 * virtueFactor * effMap.diplomacy.mult)) {
           const sex = Math.random() < 0.5 ? "F" : "M";
           const newcomer = { id: `r_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`, name: generateUniqueName(s, sex), kind: "human", sex, age: 18 + Math.floor(Math.random() * 20), stage: "adult", role: ["hunter", "gatherer", "water", "builder", "healer"][Math.floor(Math.random() * 5)], traits: ["scout"], health: "fine", lineage: 1, sinceSeason: s.seasonIndex };
           s.residents.push(newcomer); summary.joined.push(newcomer); addResidentEvent(eventsByResidentId, newcomer.id, "joined"); summary.celebration = true;
@@ -1010,27 +1184,36 @@
       if (s.freshFood + getTotalPreserved(s) > tierNow.foodCap) s.freshFood = Math.max(0, tierNow.foodCap - getTotalPreserved(s));
 
       const starved = foodUsed.eatenTotal < foodNeed;
-      const sickBefore = s.residents.filter((r) => r.kind === "human" && r.health !== "fine").length;
+      const sickBefore = s.residents.filter((r) => r.kind === "human" && (r.health === "sick" || r.health === "critical")).length;
 
-      let healBudget = restPeople;
-      for (const p of s.residents) { if (healBudget <= 0) break; if (p.kind === "human" && p.health !== "fine") { p.health = "fine"; summary.healedCount += 1; healBudget -= 1; } }
+      let healBudget = Math.round(restPeople * effMap.rest.mult);
+      const priorityOrder = { critical: 0, sick: 1, tired: 2 };
+      const patients = s.residents
+        .filter((r) => r.kind === "human" && r.health !== "fine")
+        .sort((a, b) => (priorityOrder[a.health] ?? 9) - (priorityOrder[b.health] ?? 9));
+      for (const p of patients) {
+        if (healBudget <= 0) break;
+        if (p.health === "critical") { p.health = "sick"; summary.healedCount += 1; healBudget -= 1; }
+        else { p.health = "fine"; summary.healedCount += 1; healBudget -= 1; }
+      }
       const neglectedSick = Math.max(0, sickBefore - summary.healedCount);
+      const recoveryVirtueBonus = summary.healedCount * 1.5;
 
       const totalFoodAfter = s.freshFood + getTotalPreserved(s);
       const stableSupply = totalFoodAfter >= foodNeed * 2 && s.cleanWater >= waterNeed * 2;
-      let virtueDelta = (summary.healedCount * 2.0) + (stableSupply ? 2.5 : 0) - (neglectedSick * 2.5) - (starved ? 5.0 : 0);
+      let virtueDelta = recoveryVirtueBonus + (stableSupply ? 2.0 : 0) - (neglectedSick * 2.5) - (starved ? 5.0 : 0);
 
       s.landPressure = clamp0100((s.landPressure || 0) + (phase === "early" ? -2 : humansCount * 0.22 - devPeople * 1.8 - dipPeople * 0.9));
       s.epidemicRisk = clamp0100((s.epidemicRisk || 0) + (phase === "early" ? 2 : phase === "mid" ? 5 : 6) + humansCount * 0.14 - s.bonds.medical * 0.09 - restPeople * 2.2);
       s.overhuntFactor = clamp0100((s.overhuntFactor || 0) + (env.seasonKey === "winter" ? -6 : (huntPeople >= Math.max(4, Math.ceil(humansCount * 0.4)) ? huntPeople * 2.2 - procPeople * 1.2 : -5)));
-      s.rivalTension = clamp0100((s.rivalTension || 0) + (phase === "late" ? 3.0 : 1.0) - dipPeople * 2.0 * virtueFactor - guardPeople * 1.2);
+      s.rivalTension = clamp0100((s.rivalTension || 0) + (phase === "late" ? 3.0 : 1.0) - dipPeople * 2.0 * virtueFactor * effMap.diplomacy.mult - guardPeople * 1.2);
 
       const virtueRelief = Math.max(0, virtueDelta) * 1.4;
-      s.factionTension = clamp0100((s.factionTension || 0) + (phase === "late" ? s.landPressure * 0.08 : 0.8) - guardPeople * 5.5 - virtueRelief - dipPeople * 1.5);
+      s.factionTension = clamp0100((s.factionTension || 0) + (phase === "late" ? s.landPressure * 0.08 : 0.8) - guardPeople * 5.5 * effMap.guard.mult - virtueRelief - dipPeople * 1.5);
 
       const natureScale = phase === "early" ? 1.0 : (phase === "mid" ? 0.65 : 0.45);
       const floodRisk = env.mod.floodRisk * natureScale * (1 - Math.min(0.7, s.bonds.development * 0.006 + waterPeople * 0.05));
-      const beastRisk = env.mod.beastRisk * natureScale * (1 - Math.min(0.75, s.bonds.military * 0.005 + guardPeople * 0.1 + dogs.length * 0.05));
+      const beastRisk = env.mod.beastRisk * natureScale * (1 - Math.min(0.75, s.bonds.military * 0.005 + guardPeople * 0.1 * effMap.guard.mult + dogs.length * 0.05));
       const epRollRisk = (s.epidemicRisk / 100) * (phase === "early" ? 0.16 : 0.28);
 
       const roll = Math.random();
@@ -1098,11 +1281,11 @@
 
       const landDevMult = 1 - Math.min(0.3, s.landPressure * 0.003);
       s.bonds = {
-        military: clamp0100(prevBonds.military + guardPeople * 1.8 - 0.5),
-        diplomacy: clamp0100(prevBonds.diplomacy + dipPeople * 2.4 * virtueFactor - 0.4),
-        development: clamp0100(prevBonds.development + (devPeople * 2.8 + dipPeople * 0.6) * env.mod.devMult * landDevMult),
-        foodSelfSufficiency: clamp0100(prevBonds.foodSelfSufficiency + procPeople * 1.8 + (totalFoodAfter >= foodNeed ? 1.5 : -3)),
-        medical: clamp0100(prevBonds.medical + devPeople * 1.2 + summary.healedCount * 1.5 - 0.4),
+        military: clamp0100(prevBonds.military + guardPeople * 1.8 * effMap.guard.mult - 0.5),
+        diplomacy: clamp0100(prevBonds.diplomacy + dipPeople * 2.4 * virtueFactor * effMap.diplomacy.mult - 0.4),
+        development: clamp0100(prevBonds.development + (devPeople * 2.8 * effMap.dev.mult + dipPeople * 0.6) * env.mod.devMult * landDevMult),
+        foodSelfSufficiency: clamp0100(prevBonds.foodSelfSufficiency + procPeople * 1.8 * effMap.process.mult + (totalFoodAfter >= foodNeed ? 1.5 : -3)),
+        medical: clamp0100(prevBonds.medical + devPeople * 1.2 * effMap.dev.mult + summary.healedCount * 1.5 - 0.4),
         virtue: clamp0100(prevBonds.virtue + virtueDelta + summary.births.length * 1.5)
       };
 
@@ -1110,6 +1293,7 @@
       if (newTier.minDev > prevTier.minDev) { summary.newTierNote = `開発が進み、「${newTier.waterName}」と「${newTier.foodName}」が完成しました！`; summary.celebration = true; }
 
       s.seasonIndex += 1;
+      currentVolunteers = generateVolunteers(s);
       summary.endingSignal = evaluateEndingSignal(s);
       const featured = pickFeaturedResidents(s.residents, { seasonIndex: s.seasonIndex, eventsByResidentId, recentFeatured: s.recentFeatured });
 
@@ -1125,10 +1309,9 @@
       const day1 = `${year}年目${seasonName}・上旬：${NATURE_OPENINGS[env.location][env.seasonKey]}`;
       const midParts = [`${year}年目${seasonName}・中旬：`];
       if (summary.dogScoutNote) midParts.push(summary.dogScoutNote);
-      if (summary.autoWorkNote) midParts.push(summary.autoWorkNote);
       if (summary.workableIncreased) midParts.push("頼もしく育った仲間が加わり、働ける人が増えました！");
       if (summary.processedFood > 0) midParts.push(`保存食${summary.processedFood}を器に仕込み、`);
-      if (summary.healedCount > 0) midParts.push(`休養で${summary.healedCount}名が息を整え、`);
+      if (summary.healedCount > 0) midParts.push(`休養で${summary.healedCount}名が回復し（徳が上昇）、`);
       if (summary.diplomacyNote) midParts.push(summary.diplomacyNote);
       if (featured.length) {
         const names = featured.slice(0, 2).map((p) => {
@@ -1193,40 +1376,120 @@
       el.classList.toggle("sad", tone === "sad");
     }
 
+    function renderVolunteers() {
+      const box = document.getElementById("volunteer-box");
+      const list = document.getElementById("volunteer-list");
+      list.innerHTML = "";
+      if (!state || !currentVolunteers.length) {
+        box.classList.add("hidden");
+        return;
+      }
+      box.classList.remove("hidden");
+      for (const v of currentVolunteers) {
+        const assignedNow = getAssignedJobOfPerson(v.residentId);
+        const alreadyAccepted = assignedNow === v.jobKey;
+        const li = document.createElement("li");
+        li.className = "volunteer-item";
+        const span = document.createElement("span");
+        span.textContent = `${v.name}（${v.jobLabel}）：「${v.line}」`;
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = alreadyAccepted ? "secondary small" : "small";
+        btn.disabled = isAdvancingSeason || alreadyAccepted;
+        btn.textContent = alreadyAccepted ? "担当中" : "受け入れる";
+        btn.addEventListener("click", async () => {
+          assignWorkerToJob(v.residentId, v.jobKey);
+          await playSceneSfx("click");
+          renderAllocation();
+        });
+        li.append(span, btn);
+        list.appendChild(li);
+      }
+    }
+
     function renderAllocation() {
       if (!state) return;
-      clampAllocationToWorkable();
-      const totalWorkable = getWorkableCount(state);
+      clearAssignedInvalidWorkers();
+      const stats = getWorkableStats(state);
+      const totalWorkable = stats.workable;
       const assigned = getAssignedTotal();
-      const remaining = totalWorkable - assigned;
-      document.getElementById("alloc-summary").textContent = `働ける人員：${totalWorkable}名 ／ 割り当て済み：${assigned}名 ／ 残り：${remaining}名`;
+      const remaining = Math.max(0, totalWorkable - assigned);
+      const healthNote = [];
+      if (stats.sickExcluded > 0) healthNote.push(`病・重篤${stats.sickExcluded}名稼働外`);
+      if (stats.tiredHalf > 0) healthNote.push(`疲労${stats.tiredHalf}名0.5換算`);
+      const healthSuffix = healthNote.length ? `（${healthNote.join("・")}）` : "";
+      document.getElementById("alloc-summary").textContent = `働ける人員：${totalWorkable}名${healthSuffix} ／ 割り当て済み：${assigned}名 ／ 未割り当て：${remaining}名`;
 
-      const container = document.getElementById("alloc-list"); container.innerHTML = "";
+      renderVolunteers();
+
+      const effMap = computeEfficiencyFromAssigned(state);
+      const container = document.getElementById("alloc-list");
+      container.innerHTML = "";
       for (const def of ALLOC_DEFS) {
-        const count = allocation[def.key] || 0;
+        const infoEff = effMap[def.key];
+        const count = infoEff.count;
         const row = document.createElement("div"); row.className = "alloc-row";
+
+        const head = document.createElement("div"); head.className = "alloc-head";
         const info = document.createElement("div"); info.className = "alloc-info";
         const title = document.createElement("div"); title.className = "alloc-title"; title.textContent = def.label;
-        const desc = document.createElement("div"); desc.className = "alloc-desc"; desc.textContent = def.desc;
+        const desc = document.createElement("div"); desc.className = "alloc-desc";
+        desc.textContent = count > 0
+          ? `担当：${infoEff.names.join("・")}（効率${infoEff.mult.toFixed(2)}倍）`
+          : def.desc;
         info.append(title, desc);
 
-        const controls = document.createElement("div"); controls.className = "alloc-controls";
-        const minus = document.createElement("button"); minus.type = "button"; minus.className = "secondary"; minus.textContent = "−";
-        minus.setAttribute("aria-label", `${def.label}を1名減らす`); minus.disabled = isAdvancingSeason || count <= 0;
-        minus.addEventListener("click", async () => { if (!isAdvancingSeason) { allocation[def.key] = Math.max(0, (allocation[def.key] || 0) - 1); await playSceneSfx("click"); renderAllocation(); } });
+        const countSpan = document.createElement("span");
+        countSpan.className = "alloc-count";
+        countSpan.textContent = `${count}名`;
+        head.append(info, countSpan);
 
-        const span = document.createElement("span"); span.className = "alloc-count"; span.textContent = `${count}名`;
+        const picker = document.createElement("details");
+        picker.className = "worker-picker";
+        const summary = document.createElement("summary");
+        summary.textContent = count > 0 ? `担当する村人を変更する（現在${count}名）` : "担当する村人を選ぶ";
+        picker.appendChild(summary);
 
-        const plus = document.createElement("button"); plus.type = "button"; plus.className = "secondary"; plus.textContent = "＋";
-        plus.setAttribute("aria-label", `${def.label}を1名増やす`); plus.disabled = isAdvancingSeason || remaining <= 0;
-        plus.addEventListener("click", async () => { if (!isAdvancingSeason && getWorkableCount(state) - getAssignedTotal() > 0) { allocation[def.key] = (allocation[def.key] || 0) + 1; await playSceneSfx("click"); renderAllocation(); } });
+        const grid = document.createElement("div");
+        grid.className = "worker-grid";
+        const sortedCandidates = [...stats.candidates].sort((a, b) => getPersonJobScore(b, def.key) - getPersonJobScore(a, def.key));
+        for (const p of sortedCandidates) {
+          const currentJob = getAssignedJobOfPerson(p.id);
+          const isHere = currentJob === def.key;
+          const isVol = currentVolunteers.some((v) => v.residentId === p.id && v.jobKey === def.key);
+          const score = getPersonJobScore(p, def.key);
+          const label = document.createElement("label");
+          label.className = "worker-option";
+          if (isVol) label.classList.add("recommended");
+          if (isAdvancingSeason) label.classList.add("disabled");
 
-        controls.append(minus, span, plus);
-        row.append(info, controls);
+          const cb = document.createElement("input");
+          cb.type = "checkbox";
+          cb.checked = isHere;
+          cb.disabled = isAdvancingSeason;
+          cb.addEventListener("change", async () => {
+            if (cb.checked) {
+              assignWorkerToJob(p.id, def.key);
+            } else {
+              assignedWorkers[def.key] = (assignedWorkers[def.key] || []).filter((id) => id !== p.id);
+            }
+            await playSceneSfx("click");
+            renderAllocation();
+          });
+
+          const text = document.createElement("span");
+          const otherNote = !isHere && currentJob ? ` [現在:${ALLOC_DEFS.find((d) => d.key === currentJob).label}]` : "";
+          const volNote = isVol ? " ★名乗り出" : "";
+          text.textContent = `${p.name}（${ROLE_LABELS[p.role] || "補助"}・${score.toFixed(2)}倍）${volNote}${otherNote}`;
+          label.append(cb, text);
+          grid.appendChild(label);
+        }
+        picker.appendChild(grid);
+        row.append(head, picker);
         container.appendChild(row);
       }
 
-      const forecast = estimateSeasonForecast(state, allocation);
+      const forecast = estimateSeasonForecast(state);
       const forecastEl = document.getElementById("forecast-summary");
       forecastEl.textContent = forecast.text;
       forecastEl.classList.toggle("shortage", forecast.foodLabel === "不足" || forecast.waterLabel === "不足");
@@ -1285,7 +1548,14 @@
     function saveGame() {
       if (!state || isAdvancingSeason) return;
       const historyTexts = Array.from(document.getElementById("history-log").children).map((li) => li.textContent);
-      const payload = { state: { ...state, usedNames: Array.from(state.usedNames || []) }, allocation: { ...allocation }, currentLog: document.getElementById("current-log").textContent, historyTexts, savedAt: new Date().toLocaleString("ja-JP") };
+      const payload = {
+        state: { ...state, usedNames: Array.from(state.usedNames || []) },
+        assignedWorkers,
+        currentVolunteers,
+        currentLog: document.getElementById("current-log").textContent,
+        historyTexts,
+        savedAt: new Date().toLocaleString("ja-JP")
+      };
       localStorage.setItem(SAVE_KEY, JSON.stringify(payload));
       document.getElementById("save-status-game").textContent = `セーブしました（${payload.savedAt}）。`;
     }
@@ -1296,7 +1566,8 @@
       const payload = JSON.parse(raw);
       state = { landPressure: 0, factionTension: 0, rivalTension: 0, epidemicRisk: 0, overhuntFactor: 0, fallenRecords: [], continuedAfter10y: false, ...payload.state, usedNames: new Set(payload.state.usedNames || []) };
       state.preservedFoodBatches = state.preservedFoodBatches || [];
-      allocation = payload.allocation || { hunt: 2, water: 1, dev: 0, process: 0, guard: 1, diplomacy: 0, rest: 0 };
+      assignedWorkers = payload.assignedWorkers || { hunt: [], water: [], dev: [], process: [], guard: [], diplomacy: [], rest: [] };
+      currentVolunteers = payload.currentVolunteers || generateVolunteers(state);
       showScreen("game", "#game-heading");
       const hist = document.getElementById("history-log"); hist.innerHTML = "";
       (payload.historyTexts || []).forEach((t) => { const li = document.createElement("li"); li.textContent = t; hist.appendChild(li); });
@@ -1334,18 +1605,28 @@
         recentFeatured: {}, residents: []
       };
       state.residents = createInitialResidents(state, inputNames);
-      setAutoBalancedAllocation();
+      assignedWorkers = { hunt: [], water: [], dev: [], process: [], guard: [], diplomacy: [], rest: [] };
+      currentVolunteers = generateVolunteers(state);
       showScreen("game", "#game-heading");
       document.getElementById("history-log").innerHTML = "";
       document.getElementById("restart-btn").classList.add("hidden");
       document.getElementById("continue-btn").classList.add("hidden");
       setTurnControlsLocked(false);
-      updateCurrentLog(`1年目春、${LOCATION_LABELS[state.location]}の集落。家族6名と犬1匹で暮らしが始まりました。`, "normal", false);
+      updateCurrentLog(`1年目春、${LOCATION_LABELS[state.location]}の集落。家族6名と犬1匹で暮らしが始まりました。名乗り出た村人の申し出を受け入れるか、自分で担当を選んでください。`, "normal", false);
       await playSceneSfx("click"); await bgmEngine.applyModeSetting("peace"); await renderUI();
     });
 
+    document.getElementById("accept-all-volunteers-btn").addEventListener("click", async () => {
+      for (const v of currentVolunteers) assignWorkerToJob(v.residentId, v.jobKey);
+      await playSceneSfx("click");
+      renderAllocation();
+    });
     document.getElementById("alloc-auto-btn").addEventListener("click", async () => { setAutoBalancedAllocation(); await playSceneSfx("click"); });
-    document.getElementById("alloc-clear-btn").addEventListener("click", async () => { allocation = { hunt: 0, water: 0, dev: 0, process: 0, guard: 0, diplomacy: 0, rest: 0 }; await playSceneSfx("click"); renderAllocation(); });
+    document.getElementById("alloc-clear-btn").addEventListener("click", async () => {
+      assignedWorkers = { hunt: [], water: [], dev: [], process: [], guard: [], diplomacy: [], rest: [] };
+      await playSceneSfx("click");
+      renderAllocation();
+    });
 
     document.getElementById("continue-btn").addEventListener("click", async () => {
       if (!state) return;
@@ -1367,7 +1648,7 @@
 
       const yearBefore = Math.floor(state.seasonIndex / 4) + 1;
       const seasonKeyBefore = SEASONS[state.seasonIndex % 4];
-      const res = stepSeason(state, allocation);
+      const res = stepSeason(state);
       const [day1, day2, day3] = buildDailyStreamLogs({ year: yearBefore, ...res });
       const sig = res.summary.endingSignal;
       const isCrisis = Boolean(res.summary.disaster) || ["merged", "merged_warning", "collapsed", "collapsed_warning"].includes(sig);
