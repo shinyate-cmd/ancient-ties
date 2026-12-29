@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>太古の絆 — 夏の祭り・探索隊ダイス判定版</title>
+  <title>太古の絆 — 3立地・オープニング紹介対応版</title>
   <style>
     :root {
       --bg: #000000;
@@ -123,31 +123,8 @@
       </p>
 
       <section aria-labelledby="title-audio-heading" style="margin-top: 14px;">
-        <h2 id="title-audio-heading">音声・読み上げ設定</h2>
+        <h2 id="title-audio-heading">音声読み上げ設定</h2>
         <div class="grid-2">
-          <div>
-            <label for="title-bgm-toggle">BGMオン・オフ</label>
-            <select id="title-bgm-toggle" data-sync="bgm-enabled">
-              <option value="on">オン</option>
-              <option value="off">オフ</option>
-            </select>
-          </div>
-          <div>
-            <label for="title-bgm-mode">BGM切替モード</label>
-            <select id="title-bgm-mode" data-sync="bgm-mode">
-              <option value="auto">自動（状況に合わせて切替）</option>
-              <option value="peace">平常時（フルート・バイオリン）</option>
-              <option value="festival">お祭り専用（祭り囃子）</option>
-              <option value="expedition">探索隊専用（未知への旅路）</option>
-              <option value="crisis">危機・抗争・災害（物語型3楽節）</option>
-              <option value="celebration">祝い事・出産・豊作（アップテンポ）</option>
-              <option value="sad">追悼・別れ（静かな哀悼）</option>
-            </select>
-          </div>
-          <div>
-            <label for="title-bgm-volume">BGM音量（0.0〜1.0）</label>
-            <input id="title-bgm-volume" data-sync="bgm-volume" type="range" min="0" max="1" step="0.05" value="0.55">
-          </div>
           <div>
             <label for="title-tts-mode">Web Speech API 音声読み上げ</label>
             <select id="title-tts-mode" data-sync="tts-mode">
@@ -156,19 +133,11 @@
             </select>
           </div>
           <div>
-            <label for="title-tts-rate">読み上げ速度（0.7〜1.6）</label>
-            <input id="title-tts-rate" data-sync="tts-rate" type="range" min="0.7" max="1.6" step="0.1" value="1.0">
-          </div>
-          <div>
-            <label for="title-sfx-mode">効果音・常時環境音（Web Audio API）</label>
-            <select id="title-sfx-mode" data-sync="sfx-mode">
-              <option value="on">オン</option>
-              <option value="off">オフ</option>
-            </select>
+            <label for="title-bgm-volume">BGM音量（0.0〜1.0）</label>
+            <input id="title-bgm-volume" data-sync="bgm-volume" type="range" min="0" max="1" step="0.05" value="0.55">
           </div>
         </div>
-        <p class="muted" style="margin: 10px 0 0;" id="title-bgm-status" role="status" aria-live="polite">現在のBGM：停止中</p>
-        <p class="muted" style="margin: 4px 0 0;" id="title-ambient-status" role="status" aria-live="polite">現在の環境音：停止中</p>
+        <p class="muted" style="margin: 10px 0 0;" id="title-bgm-status" role="status" aria-live="polite">BGM：自動オン待機中</p>
       </section>
 
       <div class="actions" style="margin-top: 14px;">
@@ -186,8 +155,9 @@
         <div>
           <label for="location-select">立地</label>
           <select id="location-select">
-            <option value="river">川沿い（人口上限100・氾濫リスクあり）</option>
-            <option value="mountain">山間（狩猟有利・獣害リスクあり）</option>
+            <option value="river">川沿い（食料・水が確保しやすく人が集まりやすい／疫病・氾濫の危険）</option>
+            <option value="mountain">山間部（狩猟に適し水害の危険が低い／雪崩・獣害の危険）</option>
+            <option value="plain">平野（川沿いと山間部の中間的な位置付け）</option>
           </select>
         </div>
         <div>
@@ -376,11 +346,11 @@
   </main>
 
   <script>
-    const SAVE_KEY = "kizuna_village_save_v14";
+    const SAVE_KEY = "kizuna_village_save_v15";
     const SEASONS = ["spring", "summer", "autumn", "winter"];
     const SEASON_LABELS = { spring: "春", summer: "夏", autumn: "秋", winter: "冬" };
     const SEASON_PHRASE = { spring: "春の陽気の中", summer: "この酷暑の中", autumn: "実りの秋", winter: "この吹雪の季節" };
-    const LOCATION_LABELS = { river: "川沿い", mountain: "山間" };
+    const LOCATION_LABELS = { river: "川沿い", mountain: "山間部", plain: "平野" };
     const PHASE_LABELS = { early: "序盤（生存期）", mid: "中盤（拡大・過密期）", late: "後半（成熟・相克期）" };
     const BOND_KEYS = ["military", "diplomacy", "development", "foodSelfSufficiency", "medical", "virtue"];
     const BOND_LABELS = { military: "軍事", diplomacy: "外交", development: "開発", foodSelfSufficiency: "食糧自給", medical: "医療", virtue: "徳" };
@@ -417,11 +387,18 @@
         spring: "山桜が谷間に咲き、山菜や沢水が豊かに湧き出します。",
         summer: "酷暑の谷でも木陰は涼しいものの、沢が細り気味です。",
         autumn: "錦の葉が舞い落ち、木の実や獲物が集まる実りの秋です。",
-        winter: "深い吹雪が尾根を覆い、保存食と貯水のありがたみが染みます。"
+        winter: "深い吹雪と雪崩の気配が尾根を覆い、保存食と貯水のありがたみが染みます。"
+      },
+      plain: {
+        spring: "柔らかな風が草原を渡り、若芽が野原一面を彩ります。",
+        summer: "高い空から真夏の陽射しが注ぎ、乾いた風が吹きます。",
+        autumn: "穂波が揺れ、木の実や穀物の気配が満ちる季節です。",
+        winter: "冷たい北風が吹き抜け、焚き火を囲む夜が長くなります。"
       }
     };
     const DISASTER_TEXT = {
       flood: "大雨で川が氾濫し、備蓄や生活に被害が出ました。",
+      avalanche: "山間部で雪崩が発生し、道や備蓄に被害が出ました。",
       beast_attack: "野生の獣が襲来し、集落が緊張に包まれました。",
       epidemic: "疫病が集落内で広がり、体調を崩す人が出ました。",
       land_dispute: "人口増で土地が手狭になり、区画や住まいの調整に追われました。",
@@ -440,17 +417,24 @@
     const ENV_MODIFIERS = {
       river: {
         maxPopCap: 100,
-        spring: { floodRisk: 0.10, beastRisk: 0.08, devMult: 1.08, foodMult: 1.26, rawWaterGain: 18, heatEvap: 0 },
-        summer: { floodRisk: 0.24, beastRisk: 0.12, devMult: 0.90, foodMult: 0.92, rawWaterGain: 13, heatEvap: 3 },
-        autumn: { floodRisk: 0.16, beastRisk: 0.14, devMult: 1.04, foodMult: 1.42, rawWaterGain: 15, heatEvap: 0 },
-        winter: { floodRisk: 0.03, beastRisk: 0.10, devMult: 0.85, foodMult: 0.62, rawWaterGain: 9,  heatEvap: 0 }
+        spring: { floodRisk: 0.14, beastRisk: 0.08, epBonus: 0.06, devMult: 1.08, foodMult: 1.32, rawWaterGain: 20, heatEvap: 0 },
+        summer: { floodRisk: 0.26, beastRisk: 0.11, epBonus: 0.09, devMult: 0.92, foodMult: 0.98, rawWaterGain: 15, heatEvap: 3 },
+        autumn: { floodRisk: 0.18, beastRisk: 0.12, epBonus: 0.06, devMult: 1.05, foodMult: 1.46, rawWaterGain: 17, heatEvap: 0 },
+        winter: { floodRisk: 0.04, beastRisk: 0.09, epBonus: 0.05, devMult: 0.86, foodMult: 0.68, rawWaterGain: 11, heatEvap: 0 }
       },
       mountain: {
         maxPopCap: 65,
-        spring: { floodRisk: 0.03, beastRisk: 0.18, devMult: 0.92, foodMult: 1.32, rawWaterGain: 15, heatEvap: 0 },
-        summer: { floodRisk: 0.05, beastRisk: 0.22, devMult: 0.84, foodMult: 0.96, rawWaterGain: 9,  heatEvap: 2 },
-        autumn: { floodRisk: 0.05, beastRisk: 0.26, devMult: 0.90, foodMult: 1.50, rawWaterGain: 12, heatEvap: 0 },
-        winter: { floodRisk: 0.02, beastRisk: 0.24, devMult: 0.72, foodMult: 0.65, rawWaterGain: 6,  heatEvap: 0 }
+        spring: { floodRisk: 0.01, beastRisk: 0.22, epBonus: 0.0,  devMult: 0.92, foodMult: 1.38, rawWaterGain: 15, heatEvap: 0 },
+        summer: { floodRisk: 0.02, beastRisk: 0.25, epBonus: 0.0,  devMult: 0.85, foodMult: 1.02, rawWaterGain: 10, heatEvap: 2 },
+        autumn: { floodRisk: 0.02, beastRisk: 0.28, epBonus: 0.0,  devMult: 0.90, foodMult: 1.56, rawWaterGain: 12, heatEvap: 0 },
+        winter: { floodRisk: 0.16, beastRisk: 0.26, epBonus: 0.0,  devMult: 0.74, foodMult: 0.70, rawWaterGain: 7,  heatEvap: 0 }
+      },
+      plain: {
+        maxPopCap: 82,
+        spring: { floodRisk: 0.05, beastRisk: 0.14, epBonus: 0.02, devMult: 1.02, foodMult: 1.28, rawWaterGain: 16, heatEvap: 0 },
+        summer: { floodRisk: 0.09, beastRisk: 0.16, epBonus: 0.03, devMult: 0.90, foodMult: 0.96, rawWaterGain: 11, heatEvap: 3 },
+        autumn: { floodRisk: 0.07, beastRisk: 0.18, epBonus: 0.02, devMult: 1.00, foodMult: 1.44, rawWaterGain: 13, heatEvap: 0 },
+        winter: { floodRisk: 0.04, beastRisk: 0.16, epBonus: 0.02, devMult: 0.82, foodMult: 0.65, rawWaterGain: 8,  heatEvap: 0 }
       }
     };
     const DOG_SCOUT_CHANCE = {
@@ -473,9 +457,10 @@
 
     let state = null;
     let assignedWorkers = { hunt: [], water: [], dev: [], process: [], guard: [], diplomacy: [], rest: [] };
-    let plannedEventWorkers = []; // 春に予約した夏イベント（祭り3名 or 探索隊）の担当者ID
+    let plannedEventWorkers = [];
     let audioCtx = null;
     let isAdvancingSeason = false;
+    let isIntroPlaying = false;
     let abortStream = false;
 
     const audioSettings = { "bgm-enabled": "on", "bgm-mode": "auto", "bgm-volume": "0.55", "tts-mode": "off", "tts-rate": "1.0", "sfx-mode": "on" };
@@ -532,13 +517,12 @@
         await ensureAudioReady(); this.currentSeason = seasonKey;
         if (this.timerId) { clearInterval(this.timerId); this.timerId = null; }
         const label = `現在の環境音：${SEASON_LABELS[seasonKey] || seasonKey}の気配（ループ再生中）`;
-        document.getElementById("title-ambient-status").textContent = label; document.getElementById("game-ambient-status").textContent = label;
+        document.getElementById("game-ambient-status").textContent = label;
         this.tick(); this.timerId = setInterval(() => this.tick(), 2600);
       },
       stop() {
         this.currentSeason = "off"; if (this.timerId) { clearInterval(this.timerId); this.timerId = null; }
-        const label = "現在の環境音：停止中";
-        document.getElementById("title-ambient-status").textContent = label; document.getElementById("game-ambient-status").textContent = label;
+        document.getElementById("game-ambient-status").textContent = "現在の環境音：停止中";
       }
     };
 
@@ -573,16 +557,14 @@
           this.playFlute(mel[i % mel.length], 1.1, 0.18);
           if (i % 4 === 0) this.playViolin(293.66, 2.0, 0.11);
         } else if (this.currentTrack === "festival") {
-          // お祭り専用：五音音階の祭り囃子＋太鼓の低音リズム
           const hayashi = [587.33, 783.99, 880.00, 1046.50, 880.00, 783.99, 587.33, 880.00];
           const taiko = [146.83, 146.83, 220.00, 146.83];
           this.playFlute(hayashi[i % hayashi.length], 0.36, 0.20);
           this.playContrabass(taiko[i % taiko.length], 0.26, 0.30);
         } else if (this.currentTrack === "expedition") {
-          // 探索隊専用：未知の地平へ踏み出す雄大な旅路
-          const旅 = [392.00, 440.00, 523.25, 587.33, 659.25, 587.33, 523.25, 440.00];
+          const journey = [392.00, 440.00, 523.25, 587.33, 659.25, 587.33, 523.25, 440.00];
           const stride = [196.00, 0, 293.66, 261.63];
-          this.playViolin(旅[i % 旅.length], 0.72, 0.15);
+          this.playViolin(journey[i % journey.length], 0.72, 0.15);
           if (stride[i % stride.length]) this.playContrabass(stride[i % stride.length], 0.55, 0.22);
         } else if (this.currentTrack === "crisis") {
           const b = [73.42,0,73.42,87.31,73.42,0,65.41,73.42,61.74,0,73.42,77.78,82.41,87.31,73.42,55.00], l = [0,440,0,466.16,0,392,0,440,0,523.25,587.33,0,523.25,466.16,440,0], idx = i % b.length;
@@ -602,7 +584,7 @@
         this.currentTrack = track; this.stepIndex = 0; if (this.timerId) { clearInterval(this.timerId); this.timerId = null; }
         const labels = {
           off: "現在のBGM：停止中",
-          peace: "現在のBGM：平常時（フルート・バイオリン）",
+          peace: "現在のBGM：平常時（フルート・バイオリン・自動オン）",
           festival: "現在のBGM：お祭り専用（祭り囃子）",
           expedition: "現在のBGM：探索隊専用（未知への旅路）",
           crisis: "現在のBGM：危機・抗争・災害（物語型3楽節）",
@@ -610,7 +592,8 @@
           sad: "現在のBGM：追悼・別れ（静かな哀悼）"
         };
         const statusText = labels[track] || labels.off;
-        document.getElementById("title-bgm-status").textContent = statusText; document.getElementById("game-bgm-status").textContent = statusText;
+        document.getElementById("title-bgm-status").textContent = statusText;
+        document.getElementById("game-bgm-status").textContent = statusText;
         if (track === "off") return; await ensureAudioReady();
         const msMap = { festival: 340, expedition: 520, celebration: 430, crisis: 560, sad: 1150, peace: 900 };
         this.tick(); this.timerId = setInterval(() => this.tick(), msMap[track] || 900);
@@ -620,6 +603,11 @@
         await this.setTrack(audioSettings["bgm-mode"] === "auto" ? autoTrack : audioSettings["bgm-mode"]);
       }
     };
+
+    async function autoEnableTitleBgm() {
+      syncAudioControls("bgm-enabled", "on");
+      await bgmEngine.applyModeSetting("peace");
+    }
 
     async function playCelebrationSfx() {
       if (audioSettings["sfx-mode"] !== "on") return; await ensureAudioReady(); const now = audioCtx.currentTime;
@@ -647,16 +635,17 @@
     }
 
     function setTurnControlsLocked(locked) {
-      document.getElementById("advance-turn-btn").disabled = locked;
-      document.getElementById("alloc-auto-btn").disabled = locked;
-      document.getElementById("alloc-clear-btn").disabled = locked;
-      document.getElementById("annual-event-select").disabled = locked;
+      const disabled = locked || isIntroPlaying;
+      document.getElementById("advance-turn-btn").disabled = disabled;
+      document.getElementById("alloc-auto-btn").disabled = disabled;
+      document.getElementById("alloc-clear-btn").disabled = disabled;
+      document.getElementById("annual-event-select").disabled = disabled;
       renderAllocation();
     }
 
     function showScreen(screen, focusSelector) {
       abortStream = true; if ("speechSynthesis" in window) window.speechSynthesis.cancel();
-      isAdvancingSeason = false;
+      isAdvancingSeason = false; isIntroPlaying = false;
       document.getElementById("title-section").classList.toggle("hidden", screen !== "title");
       document.getElementById("setup-section").classList.toggle("hidden", screen !== "setup");
       document.getElementById("game-area").classList.toggle("hidden", screen !== "game");
@@ -674,13 +663,11 @@
       const seasonKey = SEASONS[s.seasonIndex % 4];
       return { location: s.location, seasonKey, mod: ENV_MODIFIERS[s.location][seasonKey], maxPopCap: ENV_MODIFIERS[s.location].maxPopCap };
     }
-    // 年明け（春・3年目以降）にその年の夏イベントを決められる
     function canPlanAnnualEventInSpring(s) {
       const year = Math.floor(s.seasonIndex / 4) + 1;
       const seasonKey = SEASONS[s.seasonIndex % 4];
       return year >= 3 && seasonKey === "spring" && (s.lastAnnualEventYear || 0) < year;
     }
-
     function getEventBusyIds(s) {
       const seasonKey = SEASONS[s.seasonIndex % 4];
       if (seasonKey === "summer" && s.scheduledSummerEvent && s.scheduledSummerEvent.type !== "none") {
@@ -688,7 +675,6 @@
       }
       return new Set();
     }
-
     function getWorkableStats(s) {
       const busyIds = getEventBusyIds(s);
       const humans = s.residents.filter((r) => r.kind === "human" && (r.stage === "adult" || r.stage === "elder"));
@@ -835,6 +821,20 @@
       }));
     }
 
+    function buildIntroFamilyLogs(s) {
+      const lines = s.residents.map((p) => {
+        const traits = (p.traits || []).map((t) => TRAIT_LABELS[t] || t).join("・");
+        const role = ROLE_LABELS[p.role] || "補助";
+        return p.kind === "dog"
+          ? `犬の${p.name}（${p.age}歳・${traits}）`
+          : `${p.name}（${STAGE_LABELS[p.stage]}・${role}${traits ? `・${traits}` : ""}）`;
+      });
+      return [
+        `オープニング：${LOCATION_LABELS[s.location]}の地に集う家族は、${lines.join("、")}。`,
+        `1年目春が始まりました。みんなで力を合わせ、四季を乗り切りましょう。`
+      ];
+    }
+
     function weightedPick(items) {
       const total = items.reduce((sum, it) => sum + Math.max(0, it.score), 0);
       if (total <= 0) return null;
@@ -915,7 +915,6 @@
       const phase = getDevelopmentPhase(s);
       const prevTier = getStorageTier(s.bonds.development);
 
-      // 春の計画を夏イベントとして予約（担当者は夏に働けなくなる）
       if (canPlanAnnualEventInSpring(s)) {
         if (springPlanChoice === "festival" || springPlanChoice === "expedition") {
           s.lastAnnualEventYear = yearNow;
@@ -997,7 +996,6 @@
       const virtueFactor = 0.7 + (s.bonds.virtue / 100) * 0.65;
       let extraBirthBonus = 0, extraVirtueDelta = 0, extraDevDelta = 0, extraDipDelta = 0;
 
-      // 夏に予約された年次イベントを実行（ダイス2D6＋担当能力＋徳）
       if (env.seasonKey === "summer" && s.scheduledSummerEvent && s.scheduledSummerEvent.type !== "none") {
         const ev = s.scheduledSummerEvent;
         s.scheduledSummerEvent = null;
@@ -1036,13 +1034,6 @@
             extraVirtueDelta += 4; extraBirthBonus += 0.25;
             s.rivalTension = clamp0100((s.rivalTension || 0) - 4);
             lines.push("成功！外部からの来訪者も交えて温かい宴となり、集落の絆と活気が深まりました。");
-            const cap = s.location === "mountain" ? env.maxPopCap + Math.floor(s.bonds.development * 0.2) : env.maxPopCap;
-            if (humansCount < cap && Math.random() < 0.55) {
-              const sex = Math.random() < 0.5 ? "F" : "M";
-              const newcomer = { id: `r_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`, name: generateUniqueName(s, sex), kind: "human", sex, age: 21 + Math.floor(Math.random() * 14), stage: "adult", role: "gatherer", traits: ["calm"], health: "fine", lineage: 1, sinceSeason: s.seasonIndex };
-              s.residents.push(newcomer); summary.joined.push(newcomer); addResidentEvent(eventsByResidentId, newcomer.id, "joined");
-              lines.push(`来訪者のひとり、${newcomer.name}が集落に残ることを決めました。`);
-            }
           } else {
             extraVirtueDelta += 2; extraBirthBonus += 0.12;
             lines.push("小規模ながらも心温まる祭りとなりましたが、準備の負担が大きく翌季節は疲れが出そうです。");
@@ -1071,13 +1062,6 @@
             s.rivalTension = clamp0100((s.rivalTension || 0) - 10);
             extraDevDelta += devGain; extraDipDelta += 7; extraVirtueDelta += 3;
             lines.push(`大成功！探索隊は豊かな未知の狩場と新たな道具の知恵を持ち帰り（食糧+${foundFood}・開発+${devGain}）、他部族とも友好的な交流を結びました。`);
-            const cap = s.location === "mountain" ? env.maxPopCap + Math.floor(s.bonds.development * 0.2) : env.maxPopCap;
-            if (humansCount < cap) {
-              const sex = Math.random() < 0.5 ? "F" : "M";
-              const newcomer = { id: `r_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`, name: generateUniqueName(s, sex), kind: "human", sex, age: 22 + Math.floor(Math.random() * 12), stage: "adult", role: "hunter", traits: ["scout"], health: "fine", lineage: 1, sinceSeason: s.seasonIndex };
-              s.residents.push(newcomer); summary.joined.push(newcomer); addResidentEvent(eventsByResidentId, newcomer.id, "joined");
-              lines.push(`人材交流によって他部族の${newcomer.name}が集落へ加わりました！`);
-            }
             summary.celebration = true;
           } else if (totalRoll >= 8) {
             const foundFood = 6, devGain = 5;
@@ -1100,7 +1084,7 @@
               s.fallenRecords.push({ name: p.name, kind: p.kind, year: yearNow });
               s.residents = s.residents.filter((x) => x.id !== p.id);
               summary.hadSadness = true;
-              lines.push(`遠征中の崖崩れにより、${p.name}は帰らぬ人となりました…。`);
+              lines.push(`遠征中の事故により、${p.name}は帰らぬ人となりました…。`);
             } else if (riskRoll < (totalRoll >= 8 ? 0.18 : 0.35)) {
               p.health = "sick";
               lines.push(`${p.name}は長旅の負傷・病を負いました。`);
@@ -1147,7 +1131,7 @@
       let virtueDelta = extraVirtueDelta + recoveryVirtueBonus + (totalFoodAfter >= foodNeed * 2 && s.cleanWater >= waterNeed * 2 ? 2.0 : 0) - (Math.max(0, sickBefore - summary.healedCount) * 2.5) - (starved ? 5.0 : 0);
 
       s.landPressure = clamp0100((s.landPressure || 0) + (phase === "early" ? -2 : humansCount * 0.22 - devPeople * 1.8 - dipPeople * 0.9));
-      s.epidemicRisk = clamp0100((s.epidemicRisk || 0) + (phase === "early" ? 2 : phase === "mid" ? 5 : 6) + humansCount * 0.14 - s.bonds.medical * 0.09 - restPeople * 2.2);
+      s.epidemicRisk = clamp0100((s.epidemicRisk || 0) + (phase === "early" ? 2 : phase === "mid" ? 5 : 6) + (env.mod.epBonus || 0) * 60 + humansCount * 0.14 - s.bonds.medical * 0.09 - restPeople * 2.2);
       s.overhuntFactor = clamp0100((s.overhuntFactor || 0) + (env.seasonKey === "winter" ? -6 : (huntPeople >= Math.max(4, Math.ceil(humansCount * 0.4)) ? huntPeople * 2.2 - procPeople * 1.2 : -5)));
       s.rivalTension = clamp0100((s.rivalTension || 0) + (phase === "late" ? 3.0 : 1.0) - dipPeople * 2.0 * virtueFactor * effMap.diplomacy.mult - guardPeople * 1.2);
       s.factionTension = clamp0100((s.factionTension || 0) + (phase === "late" ? s.landPressure * 0.08 : 0.8) - guardPeople * 5.5 * effMap.guard.mult - Math.max(0, virtueDelta) * 1.4 - dipPeople * 1.5);
@@ -1155,17 +1139,18 @@
       const natureScale = phase === "early" ? 1.0 : (phase === "mid" ? 0.65 : 0.45);
       const floodRisk = env.mod.floodRisk * natureScale * (1 - Math.min(0.7, s.bonds.development * 0.006 + waterPeople * 0.05));
       const beastRisk = env.mod.beastRisk * natureScale * (1 - Math.min(0.75, s.bonds.military * 0.005 + guardPeople * 0.1 * effMap.guard.mult + dogs.length * 0.05));
-      const epRollRisk = (s.epidemicRisk / 100) * (phase === "early" ? 0.16 : 0.28);
+      const epRollRisk = ((s.epidemicRisk / 100) + (env.mod.epBonus || 0)) * (phase === "early" ? 0.16 : 0.28);
       const roll = Math.random();
       if (s.factionTension >= 75) { summary.disaster = "faction_conflict"; virtueDelta -= 6; const cands = s.residents.filter((r) => r.kind === "human" && r.lineage !== 0); if (cands.length) { const left = cands[Math.floor(Math.random() * cands.length)]; s.residents = s.residents.filter((r) => r.id !== left.id); summary.departed.push(left.name); } s.factionTension = 15; summary.sceneSfx = "quarrel"; }
       else if (s.rivalTension >= 75) { summary.disaster = "raid"; virtueDelta -= 3; s.rivalTension = 35; summary.sceneSfx = "quarrel"; }
-      else if (roll < floodRisk) { summary.disaster = "flood"; s.freshFood = Math.max(0, s.freshFood - Math.round(s.freshFood * 0.3)); summary.sceneSfx = "warn"; }
+      else if (roll < floodRisk) { summary.disaster = s.location === "mountain" && env.seasonKey === "winter" ? "avalanche" : "flood"; s.freshFood = Math.max(0, s.freshFood - Math.round(s.freshFood * 0.3)); summary.sceneSfx = "warn"; }
       else if (roll < floodRisk + beastRisk) { summary.disaster = "beast_attack"; const hero = s.residents.find((r) => r.role === "guard" || r.kind === "dog"); if (hero) addResidentEvent(eventsByResidentId, hero.id, "attack_hero"); summary.sceneSfx = dogs.length ? "bark" : "warn"; }
       else if (roll < floodRisk + beastRisk + epRollRisk) { summary.disaster = "epidemic"; let inf = 0; for (const p of s.residents) { if (inf >= 2) break; if (p.kind === "human" && p.health === "fine") { p.health = "sick"; inf++; } } s.epidemicRisk = clamp0100(s.epidemicRisk - 18); summary.sceneSfx = "warn"; }
       else if (phase === "mid" && s.landPressure >= 45 && Math.random() < 0.2) { summary.disaster = "land_dispute"; summary.sceneSfx = "quarrel"; }
 
+      const joinBonus = s.location === "river" ? 0.10 : 0;
       const cap = s.location === "mountain" ? env.maxPopCap + Math.floor(s.bonds.development * 0.2) : env.maxPopCap;
-      if (s.residents.filter((r) => r.kind === "human").length < cap && totalFoodAfter > 16 && s.cleanWater > 10 && Math.random() < Math.min(0.85, 0.34 + extraBirthBonus)) {
+      if (s.residents.filter((r) => r.kind === "human").length < cap && totalFoodAfter > 16 && s.cleanWater > 10 && Math.random() < Math.min(0.85, 0.34 + extraBirthBonus + joinBonus)) {
         const sex = Math.random() < 0.5 ? "F" : "M";
         const baby = { id: `r_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`, name: generateUniqueName(s, sex), kind: "human", sex, age: 0, stage: "child", role: "helper", traits: [], health: "fine", lineage: 1, sinceSeason: s.seasonIndex };
         s.residents.push(baby); summary.births.push(baby); addResidentEvent(eventsByResidentId, baby.id, "born"); summary.celebration = true;
@@ -1222,20 +1207,18 @@
 
     function buildDailyStreamLogs({ year, env, summary, featured, eventsByResidentId }) {
       const seasonName = SEASON_LABELS[env.seasonKey];
-
-      // お祭り専用ログ or 探索隊専用ログ（通常の日々の様子は短めに記載）
       if (summary.specialEventType === "festival") {
-        const day1 = `${year}年目${seasonName}・祭り開催：${summary.specialEventLog}`;
-        const shortVillage = `${year}年目${seasonName}・集落のようす：祭りの傍らで残りの村人も水と食を支え、${summary.consumptionNote}${summary.obonNote ? summary.obonNote : ""}${summary.disaster && DISASTER_TEXT[summary.disaster] ? DISASTER_TEXT[summary.disaster] : ""}${summary.endingSignal && ENDING_TEXT[summary.endingSignal] ? ENDING_TEXT[summary.endingSignal] : ""}`;
-        return [day1, shortVillage];
+        return [
+          `${year}年目${seasonName}・祭り開催：${summary.specialEventLog}`,
+          `${year}年目${seasonName}・集落のようす：祭りの傍らで残りの村人も水と食を支え、${summary.consumptionNote}${summary.obonNote ? summary.obonNote : ""}${summary.disaster && DISASTER_TEXT[summary.disaster] ? DISASTER_TEXT[summary.disaster] : ""}${summary.endingSignal && ENDING_TEXT[summary.endingSignal] ? ENDING_TEXT[summary.endingSignal] : ""}`
+        ];
       }
-
       if (summary.specialEventType === "expedition") {
-        const day1 = `${year}年目${seasonName}・探索隊の旅路：${summary.specialEventLog}`;
-        const shortVillage = `${year}年目${seasonName}・集落のようす：集落に残った人々は探索隊の無事を祈りながら日々の仕事をこなしました。${summary.consumptionNote}${summary.obonNote ? summary.obonNote : ""}${summary.disaster && DISASTER_TEXT[summary.disaster] ? DISASTER_TEXT[summary.disaster] : ""}${summary.endingSignal && ENDING_TEXT[summary.endingSignal] ? ENDING_TEXT[summary.endingSignal] : ""}`;
-        return [day1, shortVillage];
+        return [
+          `${year}年目${seasonName}・探索隊の旅路：${summary.specialEventLog}`,
+          `${year}年目${seasonName}・集落のようす：集落に残った人々は探索隊の無事を祈りながら日々の仕事をこなしました。${summary.consumptionNote}${summary.obonNote ? summary.obonNote : ""}${summary.disaster && DISASTER_TEXT[summary.disaster] ? DISASTER_TEXT[summary.disaster] : ""}${summary.endingSignal && ENDING_TEXT[summary.endingSignal] ? ENDING_TEXT[summary.endingSignal] : ""}`
+        ];
       }
-
       const day1 = `${year}年目${seasonName}・上旬：${NATURE_OPENINGS[env.location][env.seasonKey]}`;
       const midParts = [`${year}年目${seasonName}・中旬：`];
       if (summary.dogScoutNote) midParts.push(summary.dogScoutNote);
@@ -1260,14 +1243,12 @@
       return [day1, midParts.join(""), endParts.join("")];
     }
 
-    // 音声読み上げが最後まで完了してから次へ進む
     function speakAndWait(text, role = "narrator") {
       return new Promise((resolve) => {
         if (!text) { resolve(); return; }
         if (audioSettings["tts-mode"] !== "on" || !("speechSynthesis" in window)) {
           if (role === "elder") { resolve(); return; }
-          const readMs = Math.max(2400, Math.min(9000, text.length * 75));
-          setTimeout(resolve, readMs);
+          setTimeout(resolve, Math.max(2200, Math.min(8000, text.length * 70)));
           return;
         }
         window.speechSynthesis.cancel();
@@ -1275,20 +1256,12 @@
         u.lang = "ja-JP";
         const baseRate = parseFloat(audioSettings["tts-rate"]) || 1.0;
         const voices = window.speechSynthesis.getVoices().filter((v) => v.lang && v.lang.startsWith("ja"));
-        if (role === "elder") {
-          u.rate = Math.max(0.65, baseRate * 0.88); u.pitch = 0.72;
-          if (voices.length > 1) u.voice = voices[voices.length - 1];
-        } else {
-          u.rate = baseRate; u.pitch = 1.05;
-          if (voices.length > 0) u.voice = voices[0];
-        }
+        if (role === "elder") { u.rate = Math.max(0.65, baseRate * 0.88); u.pitch = 0.72; if (voices.length > 1) u.voice = voices[voices.length - 1]; }
+        else { u.rate = baseRate; u.pitch = 1.05; if (voices.length > 0) u.voice = voices[0]; }
         let settled = false;
         const done = () => { if (!settled) { settled = true; setTimeout(resolve, 450); } };
-        u.onend = done;
-        u.onerror = done;
-        // 長文でも途中で切れないよう文字数に応じた十分な安全上限（最小20秒〜最大90秒）
-        const safetyMs = Math.max(20000, Math.min(90000, Math.round((text.length * 320) / baseRate)));
-        setTimeout(done, safetyMs);
+        u.onend = done; u.onerror = done;
+        setTimeout(done, Math.max(20000, Math.min(90000, Math.round((text.length * 320) / baseRate))));
         window.speechSynthesis.speak(u);
       });
     }
@@ -1302,59 +1275,32 @@
     }
 
     function renderAnnualEventUI() {
-      const box = document.getElementById("annual-event-box");
-      const sel = document.getElementById("annual-event-select");
-      const desc = document.getElementById("annual-event-desc");
-      const picker = document.getElementById("event-worker-picker");
-      const titleEl = document.getElementById("event-worker-title");
-      const grid = document.getElementById("event-worker-grid");
-
-      if (!state || !canPlanAnnualEventInSpring(state)) {
-        box.classList.add("hidden");
-        return;
-      }
+      const box = document.getElementById("annual-event-box"), sel = document.getElementById("annual-event-select"), desc = document.getElementById("annual-event-desc"), picker = document.getElementById("event-worker-picker"), titleEl = document.getElementById("event-worker-title"), grid = document.getElementById("event-worker-grid");
+      if (!state || !canPlanAnnualEventInSpring(state)) { box.classList.add("hidden"); return; }
       box.classList.remove("hidden");
-      const choice = sel.value;
-      const candidates = getWorkableStats(state).candidates;
-
+      const choice = sel.value, candidates = getWorkableStats(state).candidates;
       if (choice === "festival") {
         desc.textContent = "夏に村の祭りを開催します。担当者3名は夏のあいだ通常の仕事はできなくなります（食材8・水6消費／翌季疲労リスク）。";
-        picker.classList.remove("hidden");
-        titleEl.textContent = `お祭り担当者を選択（3名まで・現在${plannedEventWorkers.length}名選択中）`;
-        grid.innerHTML = "";
+        picker.classList.remove("hidden"); titleEl.textContent = `お祭り担当者を選択（3名まで・現在${plannedEventWorkers.length}名選択中）`; grid.innerHTML = "";
         for (const p of candidates) {
-          const checked = plannedEventWorkers.includes(p.id);
-          const label = document.createElement("label"); label.className = "worker-option";
-          const cb = document.createElement("input"); cb.type = "checkbox"; cb.checked = checked;
-          cb.disabled = isAdvancingSeason || (!checked && plannedEventWorkers.length >= 3);
-          cb.addEventListener("change", async () => {
-            if (cb.checked) { if (plannedEventWorkers.length < 3) plannedEventWorkers.push(p.id); }
-            else plannedEventWorkers = plannedEventWorkers.filter((id) => id !== p.id);
-            await playSceneSfx("click"); renderAnnualEventUI();
-          });
+          const checked = plannedEventWorkers.includes(p.id), label = document.createElement("label"); label.className = "worker-option";
+          const cb = document.createElement("input"); cb.type = "checkbox"; cb.checked = checked; cb.disabled = isAdvancingSeason || (!checked && plannedEventWorkers.length >= 3);
+          cb.addEventListener("change", async () => { if (cb.checked) { if (plannedEventWorkers.length < 3) plannedEventWorkers.push(p.id); } else plannedEventWorkers = plannedEventWorkers.filter((id) => id !== p.id); await playSceneSfx("click"); renderAnnualEventUI(); });
           const span = document.createElement("span"); span.textContent = `${p.name}（祭り適性${getFestivalScore(p).toFixed(2)}倍）`;
           label.append(cb, span); grid.appendChild(label);
         }
       } else if (choice === "expedition") {
         desc.textContent = "夏に探索隊を派遣します。帰還するまで担当者は通常の仕事はできなくなります（糧食6・水5消費／疲労・抗争・遭難リスク）。";
-        picker.classList.remove("hidden");
-        titleEl.textContent = `探索隊に派遣する村人を選択（現在${plannedEventWorkers.length}名選択中）`;
-        grid.innerHTML = "";
+        picker.classList.remove("hidden"); titleEl.textContent = `探索隊に派遣する村人を選択（現在${plannedEventWorkers.length}名選択中）`; grid.innerHTML = "";
         for (const p of candidates) {
-          const checked = plannedEventWorkers.includes(p.id);
-          const label = document.createElement("label"); label.className = "worker-option";
+          const checked = plannedEventWorkers.includes(p.id), label = document.createElement("label"); label.className = "worker-option";
           const cb = document.createElement("input"); cb.type = "checkbox"; cb.checked = checked; cb.disabled = isAdvancingSeason;
-          cb.addEventListener("change", async () => {
-            if (cb.checked) { if (!plannedEventWorkers.includes(p.id)) plannedEventWorkers.push(p.id); }
-            else plannedEventWorkers = plannedEventWorkers.filter((id) => id !== p.id);
-            await playSceneSfx("click"); renderAnnualEventUI();
-          });
+          cb.addEventListener("change", async () => { if (cb.checked) { if (!plannedEventWorkers.includes(p.id)) plannedEventWorkers.push(p.id); } else plannedEventWorkers = plannedEventWorkers.filter((id) => id !== p.id); await playSceneSfx("click"); renderAnnualEventUI(); });
           const span = document.createElement("span"); span.textContent = `${p.name}（遠征適性${getExpeditionScore(p).toFixed(2)}倍）`;
           label.append(cb, span); grid.appendChild(label);
         }
       } else {
-        desc.textContent = "今年は大きな催しを見送ります。";
-        picker.classList.add("hidden");
+        desc.textContent = "今年は大きな催しを見送ります。"; picker.classList.add("hidden");
       }
     }
 
@@ -1367,9 +1313,7 @@
       if (stats.sickExcluded > 0) notes.push(`病・重篤${stats.sickExcluded}名稼働外`);
       if (stats.tiredHalf > 0) notes.push(`疲労${stats.tiredHalf}名0.5換算`);
       document.getElementById("alloc-summary").textContent = `働ける人員：${totalWorkable}名${notes.length ? `（${notes.join("・")}）` : ""} ／ 割り当て済み：${assigned}名 ／ 未割り当て：${remaining}名`;
-
       renderAnnualEventUI();
-
       const effMap = computeEfficiencyFromAssigned(state), container = document.getElementById("alloc-list"); container.innerHTML = "";
       for (const def of ALLOC_DEFS) {
         const infoEff = effMap[def.key], count = infoEff.count;
@@ -1389,13 +1333,9 @@
         for (const p of [...stats.candidates].sort((a, b) => getPersonJobScore(b, def.key) - getPersonJobScore(a, def.key))) {
           const currentJob = getAssignedJobOfPerson(p.id), isHere = currentJob === def.key;
           const label = document.createElement("label"); label.className = "worker-option";
-          if (isAdvancingSeason) label.classList.add("disabled");
-          const cb = document.createElement("input"); cb.type = "checkbox"; cb.checked = isHere; cb.disabled = isAdvancingSeason;
-          cb.addEventListener("change", async () => {
-            if (cb.checked) assignWorkerToJob(p.id, def.key);
-            else assignedWorkers[def.key] = (assignedWorkers[def.key] || []).filter((id) => id !== p.id);
-            await playSceneSfx("click"); renderAllocation();
-          });
+          if (isAdvancingSeason || isIntroPlaying) label.classList.add("disabled");
+          const cb = document.createElement("input"); cb.type = "checkbox"; cb.checked = isHere; cb.disabled = isAdvancingSeason || isIntroPlaying;
+          cb.addEventListener("change", async () => { if (cb.checked) assignWorkerToJob(p.id, def.key); else assignedWorkers[def.key] = (assignedWorkers[def.key] || []).filter((id) => id !== p.id); await playSceneSfx("click"); renderAllocation(); });
           const text = document.createElement("span");
           const otherNote = !isHere && currentJob ? ` [現在:${ALLOC_DEFS.find((d) => d.key === currentJob).label}]` : "";
           text.textContent = `${p.name}（${ROLE_LABELS[p.role] || "補助"}・${getPersonJobScore(p, def.key).toFixed(2)}倍）${otherNote}`;
@@ -1411,8 +1351,7 @@
       const tier = getStorageTier(state.bonds.development), purifyPct = Math.round(getPurificationRate(state.bonds.development) * 100);
       const sched = state.scheduledSummerEvent;
       const schedNote = sched && sched.type !== "none" ? ` ／ 今夏予定：${sched.type === "festival" ? "村の祭り（3名従事）" : `探索隊（${sched.workerIds.length}名派遣）`}` : "";
-
-      document.getElementById("status-summary").textContent = `${year}年目${season}${state.continuedAfter10y ? "（10年達成後・歴史継続中）" : ""} ／ 人口${humans}名・犬${dogs.length}匹 ／ 食糧：生食${state.freshFood}・保存食${getTotalPreserved(state)}（上限${tier.foodCap}） ／ 水${state.cleanWater}（上限${tier.waterCap}・浄化率${purifyPct}%）${schedNote}`;
+      document.getElementById("status-summary").textContent = `${year}年目${season}${state.continuedAfter10y ? "（10年達成後・歴史継続中）" : ""} ／ 立地：${LOCATION_LABELS[state.location]} ／ 人口${humans}名・犬${dogs.length}匹 ／ 食糧：生食${state.freshFood}・保存食${getTotalPreserved(state)}（上限${tier.foodCap}） ／ 水${state.cleanWater}（上限${tier.waterCap}・浄化率${purifyPct}%）${schedNote}`;
       document.getElementById("dog-summary").textContent = dogs.length ? `犬の探索班：${dogs.map((d) => d.name).join("・")}（季節ごとの確率で食糧・水場を発見）` : "犬の探索班：不在（後継や迷い犬の出会いを待ちます）";
       document.getElementById("facility-summary").textContent = `保管設備：水＝${tier.waterName} ／ 食糧＝${tier.foodName}（保存期間${tier.ttl}季） ／ 年次イベント：${year < 3 ? `${3 - year}年後の春に解放` : (state.lastAnnualEventYear === year ? "今年分決定済み" : "春に選択可能")}`;
       document.getElementById("phase-summary").textContent = `時代：${PHASE_LABELS[getDevelopmentPhase(state)]} ／ 土地逼迫：${state.landPressure} ／ 疫病リスク：${state.epidemicRisk} ／ 乱獲：${state.overhuntFactor} ／ 内紛の火種：${state.factionTension} ／ 他部族の緊張：${state.rivalTension}`;
@@ -1443,7 +1382,7 @@
     }
 
     function saveGame() {
-      if (!state || isAdvancingSeason) return;
+      if (!state || isAdvancingSeason || isIntroPlaying) return;
       const payload = { state: { ...state, usedNames: Array.from(state.usedNames || []) }, assignedWorkers, plannedEventWorkers, currentLog: document.getElementById("current-log").textContent, savedAt: new Date().toLocaleString("ja-JP") };
       localStorage.setItem(SAVE_KEY, JSON.stringify(payload));
       document.getElementById("save-status-game").textContent = `セーブしました（${payload.savedAt}）。`;
@@ -1469,23 +1408,37 @@
       ["save-status-title", "save-status-setup", "save-status-game"].forEach((id) => { document.getElementById(id).textContent = msg; });
     }
 
-    document.getElementById("to-setup-btn").addEventListener("click", async () => { await playSceneSfx("click"); showScreen("setup", "#setup-heading"); });
+    document.getElementById("to-setup-btn").addEventListener("click", async () => { await autoEnableTitleBgm(); await playSceneSfx("click"); showScreen("setup", "#setup-heading"); });
     document.getElementById("back-to-title-btn").addEventListener("click", async () => { await playSceneSfx("click"); showScreen("title", "#title-heading"); });
     document.getElementById("game-to-title-btn").addEventListener("click", async () => { await playSceneSfx("click"); ambientEngine.stop(); showScreen("title", "#title-heading"); });
     document.getElementById("annual-event-select").addEventListener("change", async () => { plannedEventWorkers = []; await playSceneSfx("click"); renderAnnualEventUI(); });
 
     document.getElementById("start-btn").addEventListener("click", async () => {
+      await autoEnableTitleBgm();
       const inputNames = { elderM: document.getElementById("name-elderM").value, elderF: document.getElementById("name-elderF").value, adultM: document.getElementById("name-adultM").value, adultF: document.getElementById("name-adultF").value, childM: document.getElementById("name-childM").value, childF: document.getElementById("name-childF").value, dog: document.getElementById("name-dog").value };
       state = { location: document.getElementById("location-select").value, goal: document.getElementById("goal-select").value, seasonIndex: 0, freshFood: 20, preservedFoodBatches: [], cleanWater: 11, landPressure: 0, factionTension: 0, rivalTension: 0, epidemicRisk: 8, overhuntFactor: 0, fallenRecords: [], continuedAfter10y: false, lastAnnualEventYear: 0, pendingFestivalAftermath: false, scheduledSummerEvent: null, bonds: { military: 12, diplomacy: 10, development: 8, foodSelfSufficiency: 35, medical: 20, virtue: 45 }, recentFeatured: {}, residents: [] };
       state.residents = createInitialResidents(state, inputNames);
       assignedWorkers = { hunt: [], water: [], dev: [], process: [], guard: [], diplomacy: [], rest: [] };
       plannedEventWorkers = [];
       document.getElementById("annual-event-select").value = "none";
+      abortStream = false; isIntroPlaying = true;
       showScreen("game", "#game-heading");
       document.getElementById("restart-btn").classList.add("hidden"); document.getElementById("continue-btn").classList.add("hidden");
+      setTurnControlsLocked(true);
+
+      const [introLine, springLine] = buildIntroFamilyLogs(state);
+      updateCurrentLog(introLine, "celebration");
+      await playSceneSfx("celebration");
+      await speakAndWait(introLine, "narrator");
+      if (abortStream || !state) return;
+
+      updateCurrentLog(springLine, "normal");
+      await renderUI();
+      await speakAndWait(springLine, "narrator");
+      if (abortStream || !state) return;
+
+      isIntroPlaying = false;
       setTurnControlsLocked(false);
-      updateCurrentLog(`1年目春、${LOCATION_LABELS[state.location]}の集落。家族6名と犬1匹で暮らしが始まりました。`, "normal");
-      await playSceneSfx("click"); await bgmEngine.applyModeSetting("peace"); await renderUI();
     });
 
     document.getElementById("alloc-auto-btn").addEventListener("click", async () => { setAutoBalancedAllocation(); await playSceneSfx("click"); });
@@ -1499,7 +1452,7 @@
     });
 
     document.getElementById("advance-turn-btn").addEventListener("click", async () => {
-      if (!state || isAdvancingSeason) return;
+      if (!state || isAdvancingSeason || isIntroPlaying) return;
       abortStream = false; isAdvancingSeason = true; setTurnControlsLocked(true);
       const yearBefore = Math.floor(state.seasonIndex / 4) + 1, seasonKeyBefore = SEASONS[state.seasonIndex % 4];
       const springChoice = canPlanAnnualEventInSpring(state) ? document.getElementById("annual-event-select").value : "none";
@@ -1515,7 +1468,6 @@
       const isCelebration = !isCrisis && !isSad && (res.summary.celebration || isVictory);
       const tone = isCrisis ? "warning" : (isSad ? "sad" : (isCelebration ? "celebration" : "normal"));
 
-      // 専用BGMの決定（祭り・探索隊を最優先）
       let autoTrack = "peace";
       if (res.summary.specialEventType === "festival") autoTrack = "festival";
       else if (res.summary.specialEventType === "expedition") autoTrack = "expedition";
@@ -1526,7 +1478,6 @@
       await ambientEngine.setSeason(seasonKeyBefore);
 
       if (res.summary.specialEventType === "festival" || res.summary.specialEventType === "expedition") {
-        // 専用イベントログ（専用BGMで最後まで読み上げ）→ その後短めの日常ログ
         await bgmEngine.applyModeSetting(autoTrack);
         await playSceneSfx(res.summary.specialEventType === "festival" ? "celebration" : "click");
         updateCurrentLog(logs[0], isSad ? "sad" : "celebration");
@@ -1540,28 +1491,19 @@
       } else {
         const [day1, day2, day3] = logs;
         await bgmEngine.applyModeSetting("peace");
-        updateCurrentLog(day1, "normal");
-        await speakAndWait(day1, "narrator");
-        if (abortStream || !state) return;
+        updateCurrentLog(day1, "normal"); await speakAndWait(day1, "narrator"); if (abortStream || !state) return;
 
         if (res.summary.workableIncreased || res.summary.celebration) await playCelebrationSfx();
         else if (res.summary.hadSadness) await playSceneSfx("sad");
         else await playSceneSfx(state.residents.some((r) => r.kind === "dog") ? "bark" : "click");
-        updateCurrentLog(day2, res.summary.workableIncreased ? "celebration" : "normal");
-        await speakAndWait(day2, "narrator");
-        if (abortStream || !state) return;
+        updateCurrentLog(day2, res.summary.workableIncreased ? "celebration" : "normal"); await speakAndWait(day2, "narrator"); if (abortStream || !state) return;
 
-        await bgmEngine.applyModeSetting(autoTrack);
-        await playSceneSfx(isCelebration ? "celebration" : (isSad ? "sad" : res.summary.sceneSfx));
-        updateCurrentLog(day3, tone);
-        await renderUI();
-        await speakAndWait(day3, "narrator");
-        if (abortStream || !state) return;
+        await bgmEngine.applyModeSetting(autoTrack); await playSceneSfx(isCelebration ? "celebration" : (isSad ? "sad" : res.summary.sceneSfx));
+        updateCurrentLog(day3, tone); await renderUI(); await speakAndWait(day3, "narrator"); if (abortStream || !state) return;
       }
 
       const elderText = document.getElementById("elder-advice").textContent;
-      if (elderText) await speakAndWait(elderText, "elder");
-      if (abortStream || !state) return;
+      if (elderText) await speakAndWait(elderText, "elder"); if (abortStream || !state) return;
 
       isAdvancingSeason = false;
       if (sig === "victory_survive") { document.getElementById("advance-turn-btn").disabled = true; document.getElementById("continue-btn").classList.remove("hidden"); document.getElementById("restart-btn").classList.remove("hidden"); }
