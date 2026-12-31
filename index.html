@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>太古の絆 — オープニング3段階進行修正版</title>
+  <title>太古の絆 — 1年目開始手順修正版</title>
   <style>
     :root {
       --bg: #000000;
@@ -206,6 +206,7 @@
         <h2 id="log-heading">日々のようす</h2>
         <p id="current-log" class="log-box" role="status" aria-live="polite"></p>
         <div class="actions" id="intro-next-wrap" style="margin-top: 10px;">
+          <span id="intro-step-label" class="muted" style="margin-right: 4px;"></span>
           <button type="button" id="intro-next-btn">次へ</button>
         </div>
         <p id="elder-advice" class="advice-box" role="status" aria-live="polite"></p>
@@ -216,7 +217,6 @@
         <h2 id="action-heading">今期の人員配分（担当する村人を選ぶ）</h2>
         <p id="alloc-summary" role="status" aria-live="polite" style="margin: 0 0 8px;"></p>
 
-        <!-- 年次イベント（3年目以降の春に選択 → 夏に実施） -->
         <div id="annual-event-box" class="event-box hidden" aria-labelledby="annual-event-heading">
           <h3 id="annual-event-heading" style="margin: 0 0 6px; font-size: 1.05rem;">今年の大きな催し（春に決定・夏に開催）</h3>
           <label for="annual-event-select">開催するイベント</label>
@@ -349,7 +349,7 @@
   </main>
 
   <script>
-    const SAVE_KEY = "kizuna_village_save_v17";
+    const SAVE_KEY = "kizuna_village_save_v18";
     const SEASONS = ["spring", "summer", "autumn", "winter"];
     const SEASON_LABELS = { spring: "春", summer: "夏", autumn: "秋", winter: "冬" };
     const SEASON_PHRASE = { spring: "春の陽気の中", summer: "この酷暑の中", autumn: "実りの秋", winter: "この吹雪の季節" };
@@ -463,7 +463,7 @@
     let plannedEventWorkers = [];
     let audioCtx = null;
     let isAdvancingSeason = false;
-    // 0: 通常, 1: オープニング物語, 2: 家族紹介, 3: 1年目春開始
+    // 0: 通常（人員配分可能）, 1: オープニング物語, 2: 家族紹介, 3: 1年目春開始
     let introStep = 0;
     let abortStream = false;
 
@@ -634,16 +634,35 @@
       else { tone("sine", 580, 660, 0.09, 0, 0.11); }
     }
 
+    function syncIntroControls() {
+      const nextWrap = document.getElementById("intro-next-wrap");
+      const nextBtn = document.getElementById("intro-next-btn");
+      const stepLabel = document.getElementById("intro-step-label");
+      const isIntro = introStep > 0;
+      nextWrap.classList.toggle("hidden", !isIntro);
+      nextBtn.disabled = !isIntro;
+      if (introStep === 1) {
+        stepLabel.textContent = "進行 1/3：オープニング";
+        nextBtn.textContent = "次へ（家族紹介へ）";
+      } else if (introStep === 2) {
+        stepLabel.textContent = "進行 2/3：家族紹介";
+        nextBtn.textContent = "次へ（1年目の春へ）";
+      } else if (introStep === 3) {
+        stepLabel.textContent = "進行 3/3：1年目開始";
+        nextBtn.textContent = "次へ（人員配分へ）";
+      } else {
+        stepLabel.textContent = "";
+        nextBtn.textContent = "次へ";
+      }
+    }
+
     function setTurnControlsLocked(locked) {
       const disabled = locked || introStep !== 0;
       document.getElementById("advance-turn-btn").disabled = disabled;
       document.getElementById("alloc-auto-btn").disabled = disabled;
       document.getElementById("alloc-clear-btn").disabled = disabled;
       document.getElementById("annual-event-select").disabled = disabled;
-      const nextWrap = document.getElementById("intro-next-wrap");
-      const nextBtn = document.getElementById("intro-next-btn");
-      nextWrap.classList.toggle("hidden", introStep === 0);
-      nextBtn.disabled = introStep === 0;
+      syncIntroControls();
       renderAllocation();
     }
 
@@ -1263,6 +1282,18 @@
       return [day1, midParts.join(""), endParts.join("")];
     }
 
+    function speakText(text, role = "narrator") {
+      if (!text || audioSettings["tts-mode"] !== "on" || !("speechSynthesis" in window)) return;
+      window.speechSynthesis.cancel();
+      const u = new SpeechSynthesisUtterance(text);
+      u.lang = "ja-JP";
+      const baseRate = parseFloat(audioSettings["tts-rate"]) || 1.0;
+      const voices = window.speechSynthesis.getVoices().filter((v) => v.lang && v.lang.startsWith("ja"));
+      if (role === "elder") { u.rate = Math.max(0.65, baseRate * 0.88); u.pitch = 0.72; if (voices.length > 1) u.voice = voices[voices.length - 1]; }
+      else { u.rate = baseRate; u.pitch = 1.05; if (voices.length > 0) u.voice = voices[0]; }
+      window.speechSynthesis.speak(u);
+    }
+
     function speakAndWait(text, role = "narrator") {
       return new Promise((resolve) => {
         if (!text) { resolve(); return; }
@@ -1451,50 +1482,41 @@
       const storyText = buildOpeningStoryText();
       updateCurrentLog(storyText, "normal");
       await playSceneSfx("click");
-      if (audioSettings["tts-mode"] === "on" && "speechSynthesis" in window) {
-        window.speechSynthesis.cancel();
-        const u = new SpeechSynthesisUtterance(storyText);
-        u.lang = "ja-JP";
-        u.rate = parseFloat(audioSettings["tts-rate"]) || 1.0;
-        window.speechSynthesis.speak(u);
-      }
+      speakText(storyText, "narrator");
+      document.getElementById("intro-next-btn").focus();
     });
 
     document.getElementById("intro-next-btn").addEventListener("click", async () => {
       if (!state || introStep === 0) return;
-      if ("speechSynthesis" in window) window.speechSynthesis.cancel();
 
       if (introStep === 1) {
         introStep = 2;
+        syncIntroControls();
         const familyText = buildFamilyIntroText(state);
         updateCurrentLog(familyText, "celebration");
         await playSceneSfx("celebration");
-        if (audioSettings["tts-mode"] === "on" && "speechSynthesis" in window) {
-          const u = new SpeechSynthesisUtterance(familyText);
-          u.lang = "ja-JP";
-          u.rate = parseFloat(audioSettings["tts-rate"]) || 1.0;
-          window.speechSynthesis.speak(u);
-        }
+        speakText(familyText, "narrator");
+        document.getElementById("intro-next-btn").focus();
         return;
       }
 
       if (introStep === 2) {
         introStep = 3;
+        syncIntroControls();
         const springStartText = "1年目の春が始まりました。";
         updateCurrentLog(springStartText, "normal");
         await playSceneSfx("click");
-        if (audioSettings["tts-mode"] === "on" && "speechSynthesis" in window) {
-          const u = new SpeechSynthesisUtterance(springStartText);
-          u.lang = "ja-JP";
-          u.rate = parseFloat(audioSettings["tts-rate"]) || 1.0;
-          window.speechSynthesis.speak(u);
-        }
+        speakText(springStartText, "narrator");
+        document.getElementById("intro-next-btn").focus();
         return;
       }
 
       introStep = 0;
       setTurnControlsLocked(false);
       await renderUI();
+      const elderText = document.getElementById("elder-advice").textContent;
+      speakText(elderText, "elder");
+      document.getElementById("alloc-auto-btn").focus();
     });
 
     document.getElementById("alloc-auto-btn").addEventListener("click", async () => { setAutoBalancedAllocation(); await playSceneSfx("click"); });
