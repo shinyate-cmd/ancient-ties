@@ -48,30 +48,25 @@
     .grid-2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 10px 14px; }
     label { display: block; font-weight: 700; margin-bottom: 4px; }
     input, select, button {
-      font: inherit; padding: 9px 12px; border-radius: 6px; border: 2px solid var(--border);
+      font: inherit; padding: 10px 14px; border-radius: 6px; border: 2px solid var(--border);
     }
     input[type="text"], input[type="range"], select { width: 100%; background: #000000; color: #ffffff; }
     input[type="checkbox"] { width: 1.2rem; height: 1.2rem; padding: 0; accent-color: var(--focus); cursor: pointer; }
-    button { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); cursor: pointer; font-weight: 700; }
+    button { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); cursor: pointer; font-weight: 700; min-height: 48px; }
     button:disabled { opacity: 0.45; cursor: not-allowed; }
     button.secondary { background: var(--accent-soft); color: var(--ink); border-color: var(--border); }
     button:focus-visible, input:focus-visible, select:focus-visible, summary:focus-visible, h1:focus-visible, h2:focus-visible {
       outline: 4px solid var(--focus); outline-offset: 2px;
     }
-    .actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+    .actions { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
     .hidden { display: none !important; }
-    .intro-next-bar {
-      position: relative;
-      z-index: 20;
-      margin-top: 12px;
-      padding: 12px;
+    .intro-card {
+      padding: 16px;
       border: 2px solid var(--focus);
       border-radius: 8px;
-      background: #111827;
-    }
-    #intro-next-btn {
-      min-height: 48px;
-      font-size: 1.05rem;
+      background: #050508;
+      white-space: pre-line;
+      margin: 10px 0 16px;
     }
     .log-box {
       padding: 13px 15px; border: 2px solid var(--border); border-left: 7px solid var(--focus);
@@ -204,6 +199,18 @@
       <p id="save-status-setup" class="muted" role="status" aria-live="polite" style="margin: 8px 0 0;"></p>
     </section>
 
+    <!-- 画面2.5：オープニング専用画面 -->
+    <section id="intro-section" class="hidden" aria-labelledby="intro-heading">
+      <span class="step-badge" id="intro-badge">オープニング専用画面（1/2）</span>
+      <h2 id="intro-heading" tabindex="-1">物語のはじまり</h2>
+      <div id="intro-text" class="intro-card" role="status" aria-live="polite"></div>
+      <div class="actions">
+        <button type="button" id="intro-next-family-btn">次へ（家族紹介）</button>
+        <button type="button" id="intro-enter-game-btn" class="hidden">1年目の春へ進む</button>
+        <button type="button" id="intro-back-setup-btn" class="secondary">初期設定へ戻る</button>
+      </div>
+    </section>
+
     <!-- 画面3：ゲーム本編 -->
     <div id="game-area" class="hidden">
       <header>
@@ -218,10 +225,6 @@
       <section aria-labelledby="log-heading">
         <h2 id="log-heading">日々のようす</h2>
         <p id="current-log" class="log-box" role="status" aria-live="polite"></p>
-        <div class="actions intro-next-bar hidden" id="intro-next-wrap">
-          <span id="intro-step-label" class="muted" style="margin-right: 4px;"></span>
-          <button type="button" id="intro-next-btn">次へ</button>
-        </div>
         <p id="elder-advice" class="advice-box" role="status" aria-live="polite"></p>
       </section>
 
@@ -362,7 +365,7 @@
   </main>
 
   <script>
-    const SAVE_KEY = "kizuna_village_save_v19";
+    const SAVE_KEY = "kizuna_village_save_v20";
     const SEASONS = ["spring", "summer", "autumn", "winter"];
     const SEASON_LABELS = { spring: "春", summer: "夏", autumn: "秋", winter: "冬" };
     const SEASON_PHRASE = { spring: "春の陽気の中", summer: "この酷暑の中", autumn: "実りの秋", winter: "この吹雪の季節" };
@@ -476,8 +479,6 @@
     let plannedEventWorkers = [];
     let audioCtx = null;
     let isAdvancingSeason = false;
-    // 0: 通常（人員配分可能）, 1: オープニング物語, 2: 家族紹介, 3: 1年目春開始
-    let introStep = 0;
     let abortStream = false;
 
     const audioSettings = { "bgm-enabled": "on", "bgm-mode": "auto", "bgm-volume": "0.55", "tts-mode": "off", "tts-rate": "1.0", "sfx-mode": "on" };
@@ -647,47 +648,22 @@
       else { tone("sine", 580, 660, 0.09, 0, 0.11); }
     }
 
-    function syncIntroControls() {
-      const nextWrap = document.getElementById("intro-next-wrap");
-      const nextBtn = document.getElementById("intro-next-btn");
-      const stepLabel = document.getElementById("intro-step-label");
-      const isIntro = introStep > 0;
-      nextWrap.classList.toggle("hidden", !isIntro);
-      nextBtn.disabled = !isIntro;
-      if (introStep === 1) {
-        stepLabel.textContent = "進行 1/3：オープニング";
-        nextBtn.textContent = "次へ（家族紹介へ）";
-      } else if (introStep === 2) {
-        stepLabel.textContent = "進行 2/3：家族紹介";
-        nextBtn.textContent = "次へ（1年目の春へ）";
-      } else if (introStep === 3) {
-        stepLabel.textContent = "進行 3/3：1年目開始";
-        nextBtn.textContent = "次へ（人員配分へ）";
-      } else {
-        stepLabel.textContent = "";
-        nextBtn.textContent = "次へ";
-      }
-      if (isIntro) {
-        nextWrap.scrollIntoView({ behavior: "smooth", block: "nearest" });
-      }
-    }
-
     function setTurnControlsLocked(locked) {
-      const disabled = locked || introStep !== 0;
-      document.getElementById("advance-turn-btn").disabled = disabled;
-      document.getElementById("alloc-auto-btn").disabled = disabled;
-      document.getElementById("alloc-clear-btn").disabled = disabled;
-      document.getElementById("annual-event-select").disabled = disabled;
-      syncIntroControls();
+      document.getElementById("advance-turn-btn").disabled = locked;
+      document.getElementById("alloc-auto-btn").disabled = locked;
+      document.getElementById("alloc-clear-btn").disabled = locked;
+      document.getElementById("annual-event-select").disabled = locked;
       renderAllocation();
     }
 
     function showScreen(screen, focusSelector) {
       abortStream = true; if ("speechSynthesis" in window) window.speechSynthesis.cancel();
-      isAdvancingSeason = false; introStep = 0;
+      isAdvancingSeason = false;
       document.getElementById("title-section").classList.toggle("hidden", screen !== "title");
       document.getElementById("setup-section").classList.toggle("hidden", screen !== "setup");
+      document.getElementById("intro-section").classList.toggle("hidden", screen !== "intro");
       document.getElementById("game-area").classList.toggle("hidden", screen !== "game");
+      window.scrollTo({ top: 0, behavior: "instant" });
       if (focusSelector) { const target = document.querySelector(focusSelector); if (target) target.focus(); }
     }
 
@@ -1400,8 +1376,8 @@
         for (const p of [...stats.candidates].sort((a, b) => getPersonJobScore(b, def.key) - getPersonJobScore(a, def.key))) {
           const currentJob = getAssignedJobOfPerson(p.id), isHere = currentJob === def.key;
           const label = document.createElement("label"); label.className = "worker-option";
-          if (isAdvancingSeason || introStep !== 0) label.classList.add("disabled");
-          const cb = document.createElement("input"); cb.type = "checkbox"; cb.checked = isHere; cb.disabled = isAdvancingSeason || introStep !== 0;
+          if (isAdvancingSeason) label.classList.add("disabled");
+          const cb = document.createElement("input"); cb.type = "checkbox"; cb.checked = isHere; cb.disabled = isAdvancingSeason;
           cb.addEventListener("change", async () => { if (cb.checked) assignWorkerToJob(p.id, def.key); else assignedWorkers[def.key] = (assignedWorkers[def.key] || []).filter((id) => id !== p.id); await playSceneSfx("click"); renderAllocation(); });
           const text = document.createElement("span");
           const otherNote = !isHere && currentJob ? ` [現在:${ALLOC_DEFS.find((d) => d.key === currentJob).label}]` : "";
@@ -1449,7 +1425,7 @@
     }
 
     function saveGame() {
-      if (!state || isAdvancingSeason || introStep !== 0) return;
+      if (!state || isAdvancingSeason) return;
       const payload = { state: { ...state, usedNames: Array.from(state.usedNames || []) }, assignedWorkers, plannedEventWorkers, currentLog: document.getElementById("current-log").textContent, savedAt: new Date().toLocaleString("ja-JP") };
       localStorage.setItem(SAVE_KEY, JSON.stringify(payload));
       document.getElementById("save-status-game").textContent = `セーブしました（${payload.savedAt}）。`;
@@ -1463,7 +1439,6 @@
       state.preservedFoodBatches = state.preservedFoodBatches || [];
       assignedWorkers = payload.assignedWorkers || { hunt: [], water: [], dev: [], process: [], guard: [], diplomacy: [], rest: [] };
       plannedEventWorkers = payload.plannedEventWorkers || [];
-      introStep = 0;
       showScreen("game", "#game-heading");
       document.getElementById("current-log").textContent = payload.currentLog || "";
       document.getElementById("restart-btn").classList.add("hidden"); document.getElementById("continue-btn").classList.add("hidden");
@@ -1478,6 +1453,7 @@
 
     document.getElementById("to-setup-btn").addEventListener("click", async () => { await autoEnableTitleBgm(); await playSceneSfx("click"); showScreen("setup", "#setup-heading"); });
     document.getElementById("back-to-title-btn").addEventListener("click", async () => { await playSceneSfx("click"); showScreen("title", "#title-heading"); });
+    document.getElementById("intro-back-setup-btn").addEventListener("click", async () => { await playSceneSfx("click"); showScreen("setup", "#setup-heading"); });
     document.getElementById("game-to-title-btn").addEventListener("click", async () => { await playSceneSfx("click"); ambientEngine.stop(); showScreen("title", "#title-heading"); });
     document.getElementById("annual-event-select").addEventListener("change", async () => { plannedEventWorkers = []; await playSceneSfx("click"); renderAnnualEventUI(); });
 
@@ -1489,50 +1465,45 @@
       assignedWorkers = { hunt: [], water: [], dev: [], process: [], guard: [], diplomacy: [], rest: [] };
       plannedEventWorkers = [];
       document.getElementById("annual-event-select").value = "none";
-      abortStream = false; introStep = 1;
-      showScreen("game", "#game-heading");
-      document.getElementById("restart-btn").classList.add("hidden"); document.getElementById("continue-btn").classList.add("hidden");
-      await renderUI();
-      setTurnControlsLocked(true);
 
+      // オープニング専用画面（1/2：オープニングテキスト）
+      document.getElementById("intro-badge").textContent = "オープニング専用画面（1/2）";
+      document.getElementById("intro-heading").textContent = "物語のはじまり";
       const storyText = buildOpeningStoryText();
-      updateCurrentLog(storyText, "normal");
+      document.getElementById("intro-text").textContent = storyText;
+      document.getElementById("intro-next-family-btn").classList.remove("hidden");
+      document.getElementById("intro-enter-game-btn").classList.add("hidden");
+
+      showScreen("intro", "#intro-next-family-btn");
       await playSceneSfx("click");
       speakText(storyText, "narrator");
-      document.getElementById("intro-next-btn").focus();
     });
 
-    document.getElementById("intro-next-btn").addEventListener("click", async () => {
-      if (!state || introStep === 0) return;
+    document.getElementById("intro-next-family-btn").addEventListener("click", async () => {
+      if (!state) return;
+      // 同じオープニング専用画面で家族紹介テキストを表示
+      document.getElementById("intro-badge").textContent = "オープニング専用画面（2/2）";
+      document.getElementById("intro-heading").textContent = "家族紹介";
+      const familyText = buildFamilyIntroText(state);
+      document.getElementById("intro-text").textContent = familyText;
+      document.getElementById("intro-next-family-btn").classList.add("hidden");
+      document.getElementById("intro-enter-game-btn").classList.remove("hidden");
+      await playSceneSfx("celebration");
+      speakText(familyText, "narrator");
+      document.getElementById("intro-enter-game-btn").focus();
+    });
 
-      if (introStep === 1) {
-        introStep = 2;
-        syncIntroControls();
-        const familyText = buildFamilyIntroText(state);
-        updateCurrentLog(familyText, "celebration");
-        await playSceneSfx("celebration");
-        speakText(familyText, "narrator");
-        document.getElementById("intro-next-btn").focus();
-        return;
-      }
-
-      if (introStep === 2) {
-        introStep = 3;
-        syncIntroControls();
-        const springStartText = "1年目の春が始まりました。";
-        updateCurrentLog(springStartText, "normal");
-        await playSceneSfx("click");
-        speakText(springStartText, "narrator");
-        document.getElementById("intro-next-btn").focus();
-        return;
-      }
-
-      introStep = 0;
+    document.getElementById("intro-enter-game-btn").addEventListener("click", async () => {
+      if (!state) return;
+      showScreen("game", "#game-heading");
+      document.getElementById("restart-btn").classList.add("hidden");
+      document.getElementById("continue-btn").classList.add("hidden");
+      updateCurrentLog("1年目の春が始まりました。", "normal");
       setTurnControlsLocked(false);
       await renderUI();
+      await playSceneSfx("click");
       const elderText = document.getElementById("elder-advice").textContent;
-      speakText(elderText, "elder");
-      document.getElementById("alloc-auto-btn").focus();
+      speakText(`1年目の春が始まりました。${elderText}`, "elder");
     });
 
     document.getElementById("alloc-auto-btn").addEventListener("click", async () => { setAutoBalancedAllocation(); await playSceneSfx("click"); });
@@ -1546,7 +1517,7 @@
     });
 
     document.getElementById("advance-turn-btn").addEventListener("click", async () => {
-      if (!state || isAdvancingSeason || introStep !== 0) return;
+      if (!state || isAdvancingSeason) return;
       abortStream = false; isAdvancingSeason = true; setTurnControlsLocked(true);
       const yearBefore = Math.floor(state.seasonIndex / 4) + 1, seasonKeyBefore = SEASONS[state.seasonIndex % 4];
       const springChoice = canPlanAnnualEventInSpring(state) ? document.getElementById("annual-event-select").value : "none";
