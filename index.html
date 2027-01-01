@@ -68,6 +68,8 @@
       white-space: pre-line;
       margin: 10px 0 16px;
     }
+    .intro-card.sad { border-color: var(--sad-border); background: var(--sad-bg); }
+    .intro-card.celebration { border-color: var(--good-border); background: var(--good-bg); }
     .log-box {
       padding: 13px 15px; border: 2px solid var(--border); border-left: 7px solid var(--focus);
       background: #000000; margin: 0; white-space: pre-line;
@@ -127,7 +129,7 @@
       <h1 id="title-heading" tabindex="-1">太古の絆</h1>
       <p>
         ひとつの家族と犬から始まり、四季を重ねながら集落を維持・発展させるテキストベースのシミュレーションゲームです。
-        春・秋の豊穣を蓄えて夏・冬を凌ぎ、3年目からは春に計画して夏に開催する「村の祭り」や「探索隊の派遣」にダイス判定で挑みながら10年または人口50名を目指します。
+        春・秋の豊穣を蓄えて夏・冬を凌ぎ、3年目からは春に計画して夏に開催する「村の祭り」や「探索隊の派遣（最短2〜最長4期で帰還）」にダイス判定で挑みながら10年または人口50名を目指します。
       </p>
 
       <section aria-labelledby="title-audio-heading" style="margin-top: 14px;">
@@ -211,6 +213,28 @@
       </div>
     </section>
 
+    <!-- 寿命イベント専用画面 -->
+    <section id="lifespan-section" class="hidden" aria-labelledby="lifespan-heading">
+      <span class="step-badge" id="lifespan-badge">寿命イベント専用画面</span>
+      <h2 id="lifespan-heading" tabindex="-1">命の旅立ち</h2>
+      <div id="lifespan-text" class="intro-card sad" role="status" aria-live="polite"></div>
+      <div class="actions">
+        <button type="button" id="lifespan-next-btn" class="hidden">次へ（次の命の記録）</button>
+        <button type="button" id="lifespan-return-btn">本編へ戻る</button>
+      </div>
+    </section>
+
+    <!-- エンディング専用画面 -->
+    <section id="ending-section" class="hidden" aria-labelledby="ending-heading">
+      <span class="step-badge" id="ending-badge">エンディング専用画面</span>
+      <h2 id="ending-heading" tabindex="-1">集落の記録</h2>
+      <div id="ending-text" class="intro-card celebration" role="status" aria-live="polite"></div>
+      <div class="actions">
+        <button type="button" id="ending-continue-btn">ゲームを続ける</button>
+        <button type="button" id="ending-quit-title-btn" class="secondary">ゲームを終了してタイトル画面に戻る</button>
+      </div>
+    </section>
+
     <!-- 画面3：ゲーム本編 -->
     <div id="game-area" class="hidden">
       <header>
@@ -239,7 +263,7 @@
           <select id="annual-event-select">
             <option value="none">開催しない</option>
             <option value="festival">村の祭り（夏に開催・担当3名／来訪者・定住・出産UP）</option>
-            <option value="expedition">探索隊の派遣（夏に派遣・担当者選択／交流・狩場・開発UP）</option>
+            <option value="expedition">探索隊の派遣（夏に出発・最短2〜最長4期で帰還／交流・狩場・開発UP）</option>
           </select>
           <p id="annual-event-desc" class="muted" style="margin: 8px 0 0; font-size: 0.94rem;"></p>
           <div id="event-worker-picker" class="hidden" style="margin-top: 10px;">
@@ -365,11 +389,12 @@
   </main>
 
   <script>
-    const SAVE_KEY = "kizuna_village_save_v20";
+    const SAVE_KEY = "kizuna_village_save_v21";
     const SEASONS = ["spring", "summer", "autumn", "winter"];
     const SEASON_LABELS = { spring: "春", summer: "夏", autumn: "秋", winter: "冬" };
     const SEASON_PHRASE = { spring: "春の陽気の中", summer: "この酷暑の中", autumn: "実りの秋", winter: "この吹雪の季節" };
     const LOCATION_LABELS = { river: "川沿い", mountain: "山間部", plain: "平野" };
+    const ENDING_LAND_LABELS = { river: "川辺", mountain: "山間部", plain: "平野" };
     const PHASE_LABELS = { early: "序盤（生存期）", mid: "中盤（拡大・過密期）", late: "後半（成熟・相克期）" };
     const BOND_KEYS = ["military", "diplomacy", "development", "foodSelfSufficiency", "medical", "virtue"];
     const BOND_LABELS = { military: "軍事", diplomacy: "外交", development: "開発", foodSelfSufficiency: "食糧自給", medical: "医療", virtue: "徳" };
@@ -384,7 +409,7 @@
       { key: "process", label: "加工", desc: "採取・穏やか・薬草の知識が活躍。生食を保存食へ変換" },
       { key: "guard", label: "見張り・見守り", desc: "守り・狩人・力持ち・索敵上手が活躍。外敵と内紛を抑制" },
       { key: "diplomacy", label: "近隣と交流・外交", desc: "長老・穏やか・徳が高いほど交易・援助・緊張緩和が伸びる" },
-      { key: "rest", label: "休養", desc: "医療・穏やか・薬草の知識が活躍。回復時に徳が+1〜2程度増加" }
+      { key: "rest", label: "休養", desc: "医療・穏やか・薬草の知識が活躍。放置でも疲労1季・病2〜3季で回復（未配置だと徳-1）" }
     ];
     const STORAGE_TIERS = [
       { minDev: 90, waterName: "ため池と水路", foodName: "食料庫", waterCap: 140, foodCap: 160, ttl: 6 },
@@ -424,13 +449,23 @@
       faction_conflict: "集落内で内紛が起きました。残った村人たちは火種を払い、再び力を合わせようとしています。",
       raid: "緊張が高まりきった周辺の他部族と衝突し、抗争が起きました。"
     };
+    const LIFESPAN_TEMPLATES = [
+      (year, season, name, age, place) => `${year}年目の${season}、${name}は静かに息を引きとった。${age}歳の命を精一杯生きた。その遺骨は${place}に納められた。`,
+      (year, season, name, age, place) => `${year}年目の${season}、焚き火のぬくもりに見守られながら${name}が旅立った。${age}年の歩みは家族の記憶に刻まれ、遺骨は${place}へ還された。`,
+      (year, season, name, age, place) => `${year}年目の${season}、長い季節を駆け抜けた${name}が穏やかに目を閉じた。${age}歳の生涯を全うし、遺骨は${place}で風と語らっている。`
+    ];
+    const BURIAL_PLACES = {
+      river: ["川辺の小さな丘", "葦原を見渡す高台", "海の見える岬", "山のふもとの杉木立"],
+      mountain: ["山のふもとの岩陰", "谷を見下ろす尾根", "陽だまりの森の端", "遠く海を望む峠"],
+      plain: ["海の見える丘", "山のふもとの林", "風が渡る草地の木の下", "夕陽の沈む高台"]
+    };
     const EVENT_PHRASES = { died: "別れを惜しまれた", born: "新しく誕生した", joined: "交流で合流した", attack_hero: "迎撃に動いた", hunt_big: "大漁の狩りを成し遂げた" };
     const ENDING_TEXT = {
       merged_warning: "他部族の圧力が強まっています。外交や見張りを立て直さないと併合の恐れがあります。",
       merged: "力関係の差を埋められず、集落は大きな勢力へ併合されました。",
       collapsed_warning: "食糧と絆が限界に近づいています。このままでは集落を維持できません。",
       collapsed: "暮らしを支える力が尽き、集落は静かに解体されました。",
-      victory_survive: "10年の歳月を乗り切り、集落は確かな居場所として根付きました。「歴史を続ける」で11年目以降も歩めます。",
+      victory_survive: "10年の歳月を乗り切り、集落は確かな居場所として根付きました。",
       victory_pop: "人が集い、50名の集落へと大きく発展しました。"
     };
     const ENV_MODIFIERS = {
@@ -477,6 +512,9 @@
     let state = null;
     let assignedWorkers = { hunt: [], water: [], dev: [], process: [], guard: [], diplomacy: [], rest: [] };
     let plannedEventWorkers = [];
+    let lifespanQueue = [];
+    let lifespanIndex = 0;
+    let pendingEndingType = null;
     let audioCtx = null;
     let isAdvancingSeason = false;
     let abortStream = false;
@@ -662,6 +700,8 @@
       document.getElementById("title-section").classList.toggle("hidden", screen !== "title");
       document.getElementById("setup-section").classList.toggle("hidden", screen !== "setup");
       document.getElementById("intro-section").classList.toggle("hidden", screen !== "intro");
+      document.getElementById("lifespan-section").classList.toggle("hidden", screen !== "lifespan");
+      document.getElementById("ending-section").classList.toggle("hidden", screen !== "ending");
       document.getElementById("game-area").classList.toggle("hidden", screen !== "game");
       window.scrollTo({ top: 0, behavior: "instant" });
       if (focusSelector) { const target = document.querySelector(focusSelector); if (target) target.focus(); }
@@ -681,14 +721,18 @@
     function canPlanAnnualEventInSpring(s) {
       const year = Math.floor(s.seasonIndex / 4) + 1;
       const seasonKey = SEASONS[s.seasonIndex % 4];
-      return year >= 3 && seasonKey === "spring" && (s.lastAnnualEventYear || 0) < year;
+      return year >= 3 && seasonKey === "spring" && (s.lastAnnualEventYear || 0) < year && !s.activeExpedition;
     }
     function getEventBusyIds(s) {
+      const busy = new Set();
       const seasonKey = SEASONS[s.seasonIndex % 4];
       if (seasonKey === "summer" && s.scheduledSummerEvent && s.scheduledSummerEvent.type !== "none") {
-        return new Set(s.scheduledSummerEvent.workerIds || []);
+        (s.scheduledSummerEvent.workerIds || []).forEach((id) => busy.add(id));
       }
-      return new Set();
+      if (s.activeExpedition && Array.isArray(s.activeExpedition.workerIds)) {
+        s.activeExpedition.workerIds.forEach((id) => busy.add(id));
+      }
+      return busy;
     }
     function getWorkableStats(s) {
       const busyIds = getEventBusyIds(s);
@@ -777,7 +821,7 @@
       if (!state) return;
       assignedWorkers = { hunt: [], water: [], dev: [], process: [], guard: [], diplomacy: [], rest: [] };
       const pool = [...getWorkableStats(state).candidates], used = new Set();
-      const sickCount = state.residents.filter((r) => r.kind === "human" && (r.health === "sick" || r.health === "critical")).length;
+      const sickCount = state.residents.filter((r) => r.kind === "human" && (r.health === "sick" || r.health === "critical" || r.health === "tired")).length;
       const max = getWorkableCount(state);
       const pickBestFor = (jobKey, count) => {
         for (let i = 0; i < count; i++) {
@@ -832,7 +876,8 @@
       return specs.map((sp, i) => ({
         id: `r_init_${i + 1}`, name: generateUniqueName(s, sp.kind === "dog" ? "dog" : sp.sex, inputNames[sp.key]),
         kind: sp.kind, sex: sp.sex, age: sp.age, stage: sp.stage, role: sp.role,
-        traits: [...sp.traits], health: "fine", lineage: sp.kind === "dog" ? -1 : 0, sinceSeason: 0
+        traits: [...sp.traits], health: "fine", sickTurns: 0, tiredTurns: 0,
+        lineage: sp.kind === "dog" ? -1 : 0, sinceSeason: 0
       }));
     }
 
@@ -864,6 +909,84 @@
         fmt(s.residents[6], "")
       ].filter(Boolean);
       return `${loc}の地に集う家族は、${parts.join("、")}です。`;
+    }
+
+    function getFoundersText(s) {
+      const founders = (s.founderNames && s.founderNames.length)
+        ? s.founderNames
+        : s.residents.filter((r) => r.lineage === 0).map((r) => r.name);
+      return founders.length ? founders.join("、") : "創始者たち";
+    }
+
+    function buildEndingScreenData(s, endingType) {
+      const land = ENDING_LAND_LABELS[s.location] || "川辺";
+      const foundersText = getFoundersText(s);
+      if (endingType === "victory_pop") {
+        return {
+          badge: "エンディング専用画面（50名達成）",
+          heading: "集落発展エンディング",
+          text: `6人と1匹から始まった集落は、いまや50名をこえる大集落へと発展しました。見渡すかぎりの家々に、村人たちの生活が感じられます。集落の隅には、創始者である${foundersText}たちの名前が刻まれた石碑がひっそりと置かれています。`
+        };
+      }
+      return {
+        badge: "エンディング専用画面（10年維持）",
+        heading: "10年維持エンディング",
+        text: `何もない${land}から始まり、10年が経ちました。集落はさまざまな困難を乗り越えて、たくましく生き抜きました。集落の創始者${foundersText}たちの生き様は、いまも集落に根づいています。`
+      };
+    }
+
+    function openLifespanScreen(records, onComplete) {
+      lifespanQueue = records;
+      lifespanIndex = 0;
+      lifespanScreenOnComplete = onComplete;
+      renderLifespanScreen();
+      showScreen("lifespan", "#lifespan-return-btn");
+      const first = lifespanQueue[0];
+      if (first) playSceneSfx("sad").then(() => speakText(first.text, "narrator"));
+    }
+    let lifespanScreenOnComplete = null;
+
+    function renderLifespanScreen() {
+      const item = lifespanQueue[lifespanIndex];
+      if (!item) return;
+      const total = lifespanQueue.length;
+      document.getElementById("lifespan-badge").textContent = `寿命イベント専用画面（${lifespanIndex + 1}/${total}）`;
+      document.getElementById("lifespan-heading").textContent = item.kind === "dog" ? "仲間の犬との別れ" : "村人の旅立ち";
+      document.getElementById("lifespan-text").textContent = item.text;
+      const hasNext = lifespanIndex + 1 < total;
+      document.getElementById("lifespan-next-btn").classList.toggle("hidden", !hasNext);
+      document.getElementById("lifespan-return-btn").textContent = hasNext ? "残りを飛ばして本編へ戻る" : "本編へ戻る";
+    }
+
+    function openEndingScreen(endingType) {
+      if (!state) return;
+      pendingEndingType = endingType;
+      const data = buildEndingScreenData(state, endingType);
+      document.getElementById("ending-badge").textContent = data.badge;
+      document.getElementById("ending-heading").textContent = data.heading;
+      document.getElementById("ending-text").textContent = data.text;
+      showScreen("ending", "#ending-continue-btn");
+      playCelebrationSfx().then(() => speakText(data.text, "narrator"));
+    }
+
+    function pickBurialPlace(location) {
+      const pool = BURIAL_PLACES[location] || BURIAL_PLACES.plain;
+      return pool[Math.floor(Math.random() * pool.length)];
+    }
+
+    function buildLifespanRecord(s, person, year, seasonName) {
+      const tpl = LIFESPAN_TEMPLATES[Math.floor(Math.random() * LIFESPAN_TEMPLATES.length)];
+      const place = pickBurialPlace(s.location);
+      const labelName = person.kind === "dog" ? `犬の${person.name}` : person.name;
+      return {
+        name: person.name,
+        kind: person.kind,
+        age: person.age,
+        year,
+        seasonName,
+        place,
+        text: tpl(year, seasonName, labelName, person.age, place)
+      };
     }
 
     function weightedPick(items) {
@@ -917,7 +1040,7 @@
       if (s.bonds.virtue <= 15 || totalFood <= 4 || s.cleanWater <= 3) return "collapsed_warning";
       if (s.rivalTension >= 95 && s.bonds.diplomacy < 25) return "merged";
       if (s.rivalTension >= 75 && s.bonds.diplomacy < 35) return "merged_warning";
-      if (s.goal === "pop_50" && humans >= 50) return "victory_pop";
+      if (s.goal === "pop_50" && humans >= 50 && !s.celebratedPop50) return "victory_pop";
       if (s.goal === "survive_10" && s.seasonIndex >= 40 && !s.continuedAfter10y) return "victory_survive";
       return null;
     }
@@ -929,6 +1052,7 @@
       const phrase = SEASON_PHRASE[seasonKey];
       const sick = s.residents.filter((r) => r.kind === "human" && (r.health === "sick" || r.health === "critical")).length;
       if (sick > 0) return `${name}の助言：「${phrase}に病や怪我人を放置すれば徳が下がり、働き手も減る。休養に人を割いて守るのじゃ。」`;
+      if (s.activeExpedition) return `${name}の助言：「探索隊が旅路の途上じゃ。あと${Math.max(1, s.activeExpedition.remainingSeasons)}季ほどで帰還の報せが届くはずじゃ。」`;
       if (canPlanAnnualEventInSpring(s)) return `${name}の助言：「${phrase}、今年の夏に『村の祭り』を開くか『探索隊』を送るか、あるいは見送るかを決める時じゃ。」`;
       if (seasonKey === "summer" && s.scheduledSummerEvent && s.scheduledSummerEvent.type === "festival") return `${name}の助言：「この夏はいよいよ村の祭りじゃ。担当3名が祭りを仕切るゆえ、残りの皆で水と食を切らさぬよう支えよ。」`;
       if (seasonKey === "summer" && s.scheduledSummerEvent && s.scheduledSummerEvent.type === "expedition") return `${name}の助言：「探索隊が未知の地へ旅立つ夏じゃ。留守を守る我らも日々を堅実に過ごし、帰還を待つのじゃ。」`;
@@ -943,6 +1067,7 @@
       const prevWorkable = getWorkableCount(s);
       const env = getSeasonEnv(s);
       const yearNow = Math.floor(s.seasonIndex / 4) + 1;
+      const seasonLabelNow = SEASON_LABELS[env.seasonKey];
       const phase = getDevelopmentPhase(s);
       const prevTier = getStorageTier(s.bonds.development);
 
@@ -968,13 +1093,14 @@
       const dogs = s.residents.filter((r) => r.kind === "dog" && r.health !== "sick" && r.health !== "critical");
 
       const summary = {
-        phase, births: [], deaths: [], joined: [], departed: [],
+        phase, births: [], deaths: [], lifespanRecords: [], joined: [], departed: [],
         dogScoutNote: "", newDogNote: "", obonNote: "",
         specialEventType: null, specialEventLog: "",
         workableIncreased: false, hadSadness: false, bondDeepenedByLoss: false,
         disaster: null, endingSignal: null, celebration: false,
         sceneSfx: "click", expiredFood: 0, processedFood: 0, diplomacyNote: "",
-        healedCount: 0, phaseEventNote: "", newTierNote: "", consumptionNote: ""
+        healedCount: 0, naturalHealNote: "", neglectVirtuePenalty: 0,
+        phaseEventNote: "", newTierNote: "", consumptionNote: ""
       };
 
       const effMap = computeEfficiencyFromAssigned(s);
@@ -988,8 +1114,8 @@
         for (const p of s.residents) {
           if (p.kind !== "human") continue;
           const r = Math.random();
-          if (r < 0.08 && p.health === "fine") { p.health = "sick"; sickN++; }
-          else if (r < 0.36 && p.health === "fine") { p.health = "tired"; tiredN++; }
+          if (r < 0.08 && p.health === "fine") { p.health = "sick"; p.sickTurns = 2 + Math.floor(Math.random() * 2); sickN++; }
+          else if (r < 0.36 && p.health === "fine") { p.health = "tired"; p.tiredTurns = 1; tiredN++; }
         }
         if (tiredN > 0 || sickN > 0) summary.phaseEventNote = `祭りの疲れが残り、${tiredN}名が疲労・${sickN}名が病や怪我になりました。`;
       }
@@ -1027,6 +1153,7 @@
       const virtueFactor = 0.7 + (s.bonds.virtue / 100) * 0.65;
       let extraBirthBonus = 0, extraVirtueDelta = 0, extraDevDelta = 0, extraDipDelta = 0;
 
+      // 夏の年次イベント出発・開催
       if (env.seasonKey === "summer" && s.scheduledSummerEvent && s.scheduledSummerEvent.type !== "none") {
         const ev = s.scheduledSummerEvent;
         s.scheduledSummerEvent = null;
@@ -1057,7 +1184,7 @@
             const cap = s.location === "mountain" ? env.maxPopCap + Math.floor(s.bonds.development * 0.2) : env.maxPopCap;
             if (humansCount < cap) {
               const sex = Math.random() < 0.5 ? "F" : "M";
-              const newcomer = { id: `r_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`, name: generateUniqueName(s, sex), kind: "human", sex, age: 20 + Math.floor(Math.random() * 14), stage: "adult", role: ["gatherer", "water", "builder", "healer"][Math.floor(Math.random() * 4)], traits: ["calm"], health: "fine", lineage: 1, sinceSeason: s.seasonIndex };
+              const newcomer = { id: `r_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`, name: generateUniqueName(s, sex), kind: "human", sex, age: 20 + Math.floor(Math.random() * 14), stage: "adult", role: ["gatherer", "water", "builder", "healer"][Math.floor(Math.random() * 4)], traits: ["calm"], health: "fine", sickTurns: 0, tiredTurns: 0, lineage: 1, sinceSeason: s.seasonIndex };
               s.residents.push(newcomer); summary.joined.push(newcomer); addResidentEvent(eventsByResidentId, newcomer.id, "joined");
               lines.push(`祭りに惹かれた${newcomer.name}が、そのまま集落の一員として残ってくれました！`);
             }
@@ -1072,7 +1199,7 @@
           summary.specialEventLog = lines.join(" ");
           summary.celebration = true;
         } else if (ev.type === "expedition") {
-          summary.specialEventType = "expedition";
+          const duration = 2 + Math.floor(Math.random() * 3); // 最短2〜最長4期
           const avgSkill = staff.length ? staff.reduce((sum, p) => sum + getExpeditionScore(p), 0) / staff.length : 1.0;
           const skillBonus = Math.round((avgSkill - 1.0) * 5);
           const totalRoll = dice.sum + skillBonus + virtueBonus;
@@ -1080,50 +1207,88 @@
           consumeFoodFreshFirst(s, foodCost);
           const waterCost = Math.min(s.cleanWater, 5);
           s.cleanWater -= waterCost;
-
           const staffNames = staff.map((p) => p.name).join("・") || "探索隊";
-          const lines = [
-            `【探索隊の記録】${staffNames}は糧食${foodCost}・水${waterCost}を携え、未知の尾根と川筋を越えて集落外の世界へ踏み出しました。`,
-            `ダイス判定：サイコロ2個の出目 ${dice.sum}（${dice.d1}と${dice.d2}）＋能力・徳補正 ${skillBonus + virtueBonus} ＝ 合計 ${totalRoll}。`
-          ];
-          if (totalRoll >= 11) {
+          const distressRoll = Math.random();
+          const isDistressed = totalRoll <= 6 && distressRoll < 0.35;
+
+          s.activeExpedition = {
+            workerIds: staff.map((p) => p.id),
+            workerNames: staff.map((p) => p.name),
+            totalSeasons: duration,
+            remainingSeasons: duration,
+            dice,
+            totalRoll,
+            skillBonus,
+            virtueBonus,
+            isDistressed
+          };
+          summary.specialEventType = "expedition_depart";
+          summary.specialEventLog = `【探索隊出発】${staffNames}は糧食${foodCost}・水${waterCost}を携え、未知の領域へ旅立ちました（帰還予定：${duration}期後／ダイス合計${totalRoll}）。`;
+        }
+      }
+
+      // 派遣中の探索隊の進行・帰還判定
+      if (s.activeExpedition) {
+        const exp = s.activeExpedition;
+        exp.remainingSeasons -= 1;
+        const staff = s.residents.filter((r) => (exp.workerIds || []).includes(r.id));
+        const staffNames = staff.map((p) => p.name).join("・") || exp.workerNames.join("・") || "探索隊";
+
+        if (exp.remainingSeasons > 0) {
+          summary.specialEventType = "expedition_travel";
+          summary.specialEventLog = `【探索隊進行中】${staffNames}は未知の地を調査中です（帰還まであと${exp.remainingSeasons}期）。`;
+        } else {
+          s.activeExpedition = null;
+          const totalRoll = exp.totalRoll + (Math.floor(Math.random() * 3) - 1);
+          if (exp.isDistressed) {
+            summary.specialEventType = "expedition_distress";
+            summary.hadSadness = true;
+            summary.sceneSfx = "warn";
+            const lines = [
+              `【探索隊・遭難】${staffNames}（遠征${exp.totalSeasons}期）は激しい嵐と崖崩れに巻き込まれ、遭難しました。`,
+              `ダイス判定（${exp.dice.d1}+${exp.dice.d2}＋補正${exp.skillBonus + exp.virtueBonus}＝${exp.totalRoll}）。`
+            ];
+            const survivors = [];
+            for (const p of staff) {
+              if (p.lineage !== 0 && Math.random() < 0.35) {
+                addResidentEvent(eventsByResidentId, p.id, "died");
+                summary.deaths.push(p);
+                s.fallenRecords.push({ name: p.name, kind: p.kind, year: yearNow });
+                lines.push(`${p.name}は遭難の末に力尽きました…。`);
+              } else {
+                p.health = "sick";
+                p.sickTurns = 3;
+                survivors.push(p);
+                lines.push(`${p.name}は深手を負いながらも生還しました。`);
+              }
+            }
+            const deadIds = new Set(summary.deaths.map((d) => d.id));
+            s.residents = s.residents.filter((r) => !deadIds.has(r.id));
+            summary.specialEventLog = lines.join(" ");
+          } else if (totalRoll >= 11) {
             const foundFood = 10, devGain = 8;
             s.freshFood += foundFood;
             s.overhuntFactor = clamp0100((s.overhuntFactor || 0) - 16);
             s.rivalTension = clamp0100((s.rivalTension || 0) - 10);
             extraDevDelta += devGain; extraDipDelta += 7; extraVirtueDelta += 3;
-            lines.push(`大成功！探索隊は豊かな未知の狩場と新たな道具の知恵を持ち帰り（食糧+${foundFood}・開発+${devGain}）、他部族とも友好的な交流を結びました。`);
+            summary.specialEventType = "expedition_return";
             summary.celebration = true;
-          } else if (totalRoll >= 8) {
+            summary.specialEventLog = `【探索隊帰還・大成功】${staffNames}が${exp.totalSeasons}期の旅を終えて帰還！豊かな狩場と知恵を持ち帰り（食糧+${foundFood}・開発+${devGain}）、他部族とも友好を結びました。`;
+          } else if (totalRoll >= 7) {
             const foundFood = 6, devGain = 5;
             s.freshFood += foundFood;
             s.overhuntFactor = clamp0100((s.overhuntFactor || 0) - 10);
             s.rivalTension = clamp0100((s.rivalTension || 0) - 5);
             extraDevDelta += devGain; extraDipDelta += 4; extraVirtueDelta += 1.5;
-            lines.push(`成功！探索隊は新たな採集地と技術を記録し（食糧+${foundFood}・開発+${devGain}）、無事に集落へ帰還しました。`);
+            summary.specialEventType = "expedition_return";
             summary.celebration = true;
+            summary.specialEventLog = `【探索隊帰還・成功】${staffNames}が${exp.totalSeasons}期の旅から無事に帰還（食糧+${foundFood}・開発+${devGain}）。`;
           } else {
             s.rivalTension = clamp0100((s.rivalTension || 0) + 10);
-            lines.push("苦戦…深い霧と険しい道中で他部族と小競り合いになり、緊張が高まったまま命からがら帰路につきました。");
+            for (const p of staff) { if (p.health === "fine") { p.health = "tired"; p.tiredTurns = 1; } }
+            summary.specialEventType = "expedition_return";
+            summary.specialEventLog = `【探索隊帰還・苦戦】${staffNames}は${exp.totalSeasons}期の遠征から帰還しましたが、他部族との緊張が高まり疲労が残りました。`;
           }
-
-          for (const p of staff) {
-            const riskRoll = Math.random();
-            if (totalRoll <= 6 && riskRoll < 0.14 && p.lineage !== 0) {
-              addResidentEvent(eventsByResidentId, p.id, "died");
-              summary.deaths.push(p);
-              s.fallenRecords.push({ name: p.name, kind: p.kind, year: yearNow });
-              s.residents = s.residents.filter((x) => x.id !== p.id);
-              summary.hadSadness = true;
-              lines.push(`遠征中の事故により、${p.name}は帰らぬ人となりました…。`);
-            } else if (riskRoll < (totalRoll >= 8 ? 0.18 : 0.35)) {
-              p.health = "sick";
-              lines.push(`${p.name}は長旅の負傷・病を負いました。`);
-            } else if (riskRoll < 0.70) {
-              p.health = "tired";
-            }
-          }
-          summary.specialEventLog = lines.join(" ");
         }
       }
 
@@ -1151,15 +1316,44 @@
       if (s.freshFood + getTotalPreserved(s) > tierNow.foodCap) s.freshFood = Math.max(0, tierNow.foodCap - getTotalPreserved(s));
 
       const starved = foodUsed.eatenTotal < foodNeed;
-      const sickBefore = s.residents.filter((r) => r.kind === "human" && (r.health === "sick" || r.health === "critical")).length;
+
+      // 休養による回復 ＋ 放置時の自然回復（疲労1季・病2〜3季）＋ 世話人未配置で徳-1
       let healBudget = Math.round(restPeople * effMap.rest.mult);
       const order = { critical: 0, sick: 1, tired: 2 };
       const patients = s.residents.filter((r) => r.kind === "human" && r.health !== "fine").sort((a, b) => (order[a.health] ?? 9) - (order[b.health] ?? 9));
-      for (const p of patients) { if (healBudget <= 0) break; if (p.health === "critical") { p.health = "sick"; summary.healedCount += 1; healBudget -= 1; } else { p.health = "fine"; summary.healedCount += 1; healBudget -= 1; } }
-      const recoveryVirtueBonus = summary.healedCount * 1.5;
+      for (const p of patients) {
+        if (healBudget <= 0) break;
+        if (p.health === "critical") { p.health = "sick"; p.sickTurns = 2; summary.healedCount += 1; healBudget -= 1; }
+        else { p.health = "fine"; p.sickTurns = 0; p.tiredTurns = 0; summary.healedCount += 1; healBudget -= 1; }
+      }
+      let naturalRecovered = 0;
+      let unattendedPatients = 0;
+      for (const p of s.residents) {
+        if (p.kind !== "human" || p.health === "fine") continue;
+        if (p.health === "tired") {
+          p.tiredTurns = (p.tiredTurns || 1) - 1;
+          if (p.tiredTurns <= 0) { p.health = "fine"; p.tiredTurns = 0; naturalRecovered += 1; }
+          if (restPeople === 0) unattendedPatients += 1;
+        } else if (p.health === "sick") {
+          p.sickTurns = (p.sickTurns || (2 + Math.floor(Math.random() * 2))) - 1;
+          if (p.sickTurns <= 0) { p.health = "fine"; p.sickTurns = 0; naturalRecovered += 1; }
+          if (restPeople === 0) unattendedPatients += 1;
+        } else if (p.health === "critical") {
+          p.sickTurns = (p.sickTurns || 3) - 1;
+          if (p.sickTurns <= 0) { p.health = "sick"; p.sickTurns = 2; naturalRecovered += 1; }
+          if (restPeople === 0) unattendedPatients += 1;
+        }
+      }
+      if (naturalRecovered > 0) summary.naturalHealNote = `時が満ちて${naturalRecovered}名が自然に回復しました。`;
+      if (restPeople === 0 && unattendedPatients > 0) {
+        summary.neglectVirtuePenalty = 1; // 休養の世話人未配置で徳が1低下
+      }
 
+      const recoveryVirtueBonus = summary.healedCount * 1.5;
       const totalFoodAfter = s.freshFood + getTotalPreserved(s);
-      let virtueDelta = extraVirtueDelta + recoveryVirtueBonus + (totalFoodAfter >= foodNeed * 2 && s.cleanWater >= waterNeed * 2 ? 2.0 : 0) - (Math.max(0, sickBefore - summary.healedCount) * 2.5) - (starved ? 5.0 : 0);
+      let virtueDelta = extraVirtueDelta + recoveryVirtueBonus - summary.neglectVirtuePenalty
+        + (totalFoodAfter >= foodNeed * 2 && s.cleanWater >= waterNeed * 2 ? 2.0 : 0)
+        - (unattendedPatients > 0 ? 1.5 : 0) - (starved ? 5.0 : 0);
 
       s.landPressure = clamp0100((s.landPressure || 0) + (phase === "early" ? -2 : humansCount * 0.22 - devPeople * 1.8 - dipPeople * 0.9));
       s.epidemicRisk = clamp0100((s.epidemicRisk || 0) + (phase === "early" ? 2 : phase === "mid" ? 5 : 6) + (env.mod.epBonus || 0) * 60 + humansCount * 0.14 - s.bonds.medical * 0.09 - restPeople * 2.2);
@@ -1176,24 +1370,30 @@
       else if (s.rivalTension >= 75) { summary.disaster = "raid"; virtueDelta -= 3; s.rivalTension = 35; summary.sceneSfx = "quarrel"; }
       else if (roll < floodRisk) { summary.disaster = s.location === "mountain" && env.seasonKey === "winter" ? "avalanche" : "flood"; s.freshFood = Math.max(0, s.freshFood - Math.round(s.freshFood * 0.3)); summary.sceneSfx = "warn"; }
       else if (roll < floodRisk + beastRisk) { summary.disaster = "beast_attack"; const hero = s.residents.find((r) => r.role === "guard" || r.kind === "dog"); if (hero) addResidentEvent(eventsByResidentId, hero.id, "attack_hero"); summary.sceneSfx = dogs.length ? "bark" : "warn"; }
-      else if (roll < floodRisk + beastRisk + epRollRisk) { summary.disaster = "epidemic"; let inf = 0; for (const p of s.residents) { if (inf >= 2) break; if (p.kind === "human" && p.health === "fine") { p.health = "sick"; inf++; } } s.epidemicRisk = clamp0100(s.epidemicRisk - 18); summary.sceneSfx = "warn"; }
+      else if (roll < floodRisk + beastRisk + epRollRisk) { summary.disaster = "epidemic"; let inf = 0; for (const p of s.residents) { if (inf >= 2) break; if (p.kind === "human" && p.health === "fine") { p.health = "sick"; p.sickTurns = 2 + Math.floor(Math.random() * 2); inf++; } } s.epidemicRisk = clamp0100(s.epidemicRisk - 18); summary.sceneSfx = "warn"; }
       else if (phase === "mid" && s.landPressure >= 45 && Math.random() < 0.2) { summary.disaster = "land_dispute"; summary.sceneSfx = "quarrel"; }
 
       const joinBonus = s.location === "river" ? 0.10 : 0;
       const cap = s.location === "mountain" ? env.maxPopCap + Math.floor(s.bonds.development * 0.2) : env.maxPopCap;
       if (s.residents.filter((r) => r.kind === "human").length < cap && totalFoodAfter > 16 && s.cleanWater > 10 && Math.random() < Math.min(0.85, 0.34 + extraBirthBonus + joinBonus)) {
         const sex = Math.random() < 0.5 ? "F" : "M";
-        const baby = { id: `r_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`, name: generateUniqueName(s, sex), kind: "human", sex, age: 0, stage: "child", role: "helper", traits: [], health: "fine", lineage: 1, sinceSeason: s.seasonIndex };
+        const baby = { id: `r_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`, name: generateUniqueName(s, sex), kind: "human", sex, age: 0, stage: "child", role: "helper", traits: [], health: "fine", sickTurns: 0, tiredTurns: 0, lineage: 1, sinceSeason: s.seasonIndex };
         s.residents.push(baby); summary.births.push(baby); addResidentEvent(eventsByResidentId, baby.id, "born"); summary.celebration = true;
       }
 
+      // 年齢進行と寿命イベント（専用画面へ送る）
       const survivors = [];
       for (const p of s.residents) {
         if (s.seasonIndex % 4 === 3) { p.age += 1; if (p.kind === "human") p.stage = p.age >= 60 ? "elder" : (p.age >= 15 ? "adult" : "child"); }
-        if ((totalFoodAfter <= 0 || s.cleanWater <= 0) && p.kind === "human" && Math.random() < 0.2) p.health = "sick";
+        if ((totalFoodAfter <= 0 || s.cleanWater <= 0) && p.kind === "human" && Math.random() < 0.2) { p.health = "sick"; p.sickTurns = 2; }
         const shouldDie = (p.kind === "dog" && p.age >= 12 && Math.random() < 0.45) || (p.kind === "human" && p.age >= 85 && Math.random() < 0.35);
-        if (shouldDie && summary.deaths.length < 2) { addResidentEvent(eventsByResidentId, p.id, "died"); summary.deaths.push(p); s.fallenRecords.push({ name: p.name, kind: p.kind, year: yearNow }); summary.hadSadness = true; }
-        else survivors.push(p);
+        if (shouldDie && summary.deaths.length < 2) {
+          addResidentEvent(eventsByResidentId, p.id, "died");
+          summary.deaths.push(p);
+          summary.lifespanRecords.push(buildLifespanRecord(s, p, yearNow, seasonLabelNow));
+          s.fallenRecords.push({ name: p.name, kind: p.kind, year: yearNow });
+          summary.hadSadness = true;
+        } else survivors.push(p);
       }
       s.residents = survivors;
 
@@ -1201,7 +1401,7 @@
         if (Math.random() < 0.65) { virtueDelta += 3; summary.bondDeepenedByLoss = true; }
         const diedDog = summary.deaths.find((d) => d.kind === "dog");
         if (diedDog && s.residents.filter((r) => r.kind === "dog").length < 2) {
-          const newDog = { id: `r_dog_${Date.now()}`, name: generateUniqueName(s, "dog"), kind: "dog", sex: "dog", age: 0, stage: "pet", role: "scout", traits: ["scout"], health: "fine", lineage: -1, sinceSeason: s.seasonIndex };
+          const newDog = { id: `r_dog_${Date.now()}`, name: generateUniqueName(s, "dog"), kind: "dog", sex: "dog", age: 0, stage: "pet", role: "scout", traits: ["scout"], health: "fine", sickTurns: 0, tiredTurns: 0, lineage: -1, sinceSeason: s.seasonIndex };
           s.residents.push(newDog); summary.newDogNote = `${diedDog.name}を見送ったあと、子犬「${newDog.name}」が集落にやってきました。`;
         }
       }
@@ -1241,13 +1441,13 @@
       if (summary.specialEventType === "festival") {
         return [
           `${year}年目${seasonName}・祭り開催：${summary.specialEventLog}`,
-          `${year}年目${seasonName}・集落のようす：祭りの傍らで残りの村人も水と食を支え、${summary.consumptionNote}${summary.obonNote ? summary.obonNote : ""}${summary.disaster && DISASTER_TEXT[summary.disaster] ? DISASTER_TEXT[summary.disaster] : ""}${summary.endingSignal && ENDING_TEXT[summary.endingSignal] ? ENDING_TEXT[summary.endingSignal] : ""}`
+          `${year}年目${seasonName}・集落のようす：祭りの傍らで残りの村人も水と食を支え、${summary.consumptionNote}${summary.obonNote ? summary.obonNote : ""}${summary.disaster && DISASTER_TEXT[summary.disaster] ? DISASTER_TEXT[summary.disaster] : ""}`
         ];
       }
-      if (summary.specialEventType === "expedition") {
+      if (summary.specialEventType && summary.specialEventType.startsWith("expedition")) {
         return [
-          `${year}年目${seasonName}・探索隊の旅路：${summary.specialEventLog}`,
-          `${year}年目${seasonName}・集落のようす：集落に残った人々は探索隊の無事を祈りながら日々の仕事をこなしました。${summary.consumptionNote}${summary.obonNote ? summary.obonNote : ""}${summary.disaster && DISASTER_TEXT[summary.disaster] ? DISASTER_TEXT[summary.disaster] : ""}${summary.endingSignal && ENDING_TEXT[summary.endingSignal] ? ENDING_TEXT[summary.endingSignal] : ""}`
+          `${year}年目${seasonName}・探索隊：${summary.specialEventLog}`,
+          `${year}年目${seasonName}・集落のようす：${summary.consumptionNote}${summary.naturalHealNote ? summary.naturalHealNote : ""}${summary.neglectVirtuePenalty ? "休養の世話人が不在のため徳が1低下しました。" : ""}${summary.disaster && DISASTER_TEXT[summary.disaster] ? DISASTER_TEXT[summary.disaster] : ""}`
         ];
       }
       const day1 = `${year}年目${seasonName}・上旬：${NATURE_OPENINGS[env.location][env.seasonKey]}`;
@@ -1256,6 +1456,8 @@
       if (summary.workableIncreased) midParts.push("頼もしく育った仲間が加わり、働ける人が増えました！");
       if (summary.processedFood > 0) midParts.push(`保存食${summary.processedFood}を器に仕込み、`);
       if (summary.healedCount > 0) midParts.push(`休養で${summary.healedCount}名が回復し（徳が上昇）、`);
+      if (summary.naturalHealNote) midParts.push(summary.naturalHealNote);
+      if (summary.neglectVirtuePenalty > 0) midParts.push("休養の世話人がいないため徳が1低下しました。");
       if (summary.diplomacyNote) midParts.push(summary.diplomacyNote);
       if (featured.length) {
         const names = featured.slice(0, 2).map((p) => { const ev = eventsByResidentId[p.id] || []; const key = ["died", "born", "joined", "attack_hero", "hunt_big"].find((k) => ev.includes(k)); const prefix = p.kind === "dog" ? "犬の" : ""; return key ? `${EVENT_PHRASES[key]}${prefix}${p.name}` : `${prefix}${p.name}`; });
@@ -1270,7 +1472,6 @@
       if (summary.expiredFood > 0) endParts.push(`保存食${summary.expiredFood}が期限切れになりました。`);
       if (summary.disaster && DISASTER_TEXT[summary.disaster]) endParts.push(DISASTER_TEXT[summary.disaster]);
       if (summary.phaseEventNote) endParts.push(summary.phaseEventNote);
-      if (summary.endingSignal && ENDING_TEXT[summary.endingSignal]) endParts.push(ENDING_TEXT[summary.endingSignal]);
       return [day1, midParts.join(""), endParts.join("")];
     }
 
@@ -1333,7 +1534,7 @@
           label.append(cb, span); grid.appendChild(label);
         }
       } else if (choice === "expedition") {
-        desc.textContent = "夏に探索隊を派遣します。帰還するまで担当者は通常の仕事はできなくなります（糧食6・水5消費／疲労・抗争・遭難リスク）。";
+        desc.textContent = "夏に探索隊を派遣します。帰還まで最短2〜最長4期かかり、その間は通常の仕事ができません（糧食6・水5消費／遭難リスクあり）。";
         picker.classList.remove("hidden"); titleEl.textContent = `探索隊に派遣する村人を選択（現在${plannedEventWorkers.length}名選択中）`; grid.innerHTML = "";
         for (const p of candidates) {
           const checked = plannedEventWorkers.includes(p.id), label = document.createElement("label"); label.className = "worker-option";
@@ -1352,6 +1553,7 @@
       clearAssignedInvalidWorkers();
       const stats = getWorkableStats(state), totalWorkable = stats.workable, assigned = getAssignedTotal(), remaining = Math.max(0, totalWorkable - assigned);
       const notes = [];
+      if (state.activeExpedition) notes.push(`探索隊${state.activeExpedition.workerNames.length}名遠征中・残${state.activeExpedition.remainingSeasons}期`);
       if (stats.eventBusyCount > 0) notes.push(`祭り/探索隊${stats.eventBusyCount}名従事中`);
       if (stats.sickExcluded > 0) notes.push(`病・重篤${stats.sickExcluded}名稼働外`);
       if (stats.tiredHalf > 0) notes.push(`疲労${stats.tiredHalf}名0.5換算`);
@@ -1393,10 +1595,11 @@
       const year = Math.floor(state.seasonIndex / 4) + 1, seasonKey = SEASONS[state.seasonIndex % 4], season = SEASON_LABELS[seasonKey];
       const tier = getStorageTier(state.bonds.development), purifyPct = Math.round(getPurificationRate(state.bonds.development) * 100);
       const sched = state.scheduledSummerEvent;
-      const schedNote = sched && sched.type !== "none" ? ` ／ 今夏予定：${sched.type === "festival" ? "村の祭り（3名従事）" : `探索隊（${sched.workerIds.length}名派遣）`}` : "";
-      document.getElementById("status-summary").textContent = `${year}年目${season}${state.continuedAfter10y ? "（10年達成後・歴史継続中）" : ""} ／ 立地：${LOCATION_LABELS[state.location]} ／ 人口${humans}名・犬${dogs.length}匹 ／ 食糧：生食${state.freshFood}・保存食${getTotalPreserved(state)}（上限${tier.foodCap}） ／ 水${state.cleanWater}（上限${tier.waterCap}・浄化率${purifyPct}%）${schedNote}`;
+      const expNote = state.activeExpedition ? ` ／ 探索隊遠征中（残${state.activeExpedition.remainingSeasons}期）` : "";
+      const schedNote = sched && sched.type !== "none" ? ` ／ 今夏予定：${sched.type === "festival" ? "村の祭り（3名従事）" : `探索隊出発（${sched.workerIds.length}名）`}` : "";
+      document.getElementById("status-summary").textContent = `${year}年目${season}${state.continuedAfter10y ? "（10年達成後・歴史継続中）" : ""} ／ 立地：${LOCATION_LABELS[state.location]} ／ 人口${humans}名・犬${dogs.length}匹 ／ 食糧：生食${state.freshFood}・保存食${getTotalPreserved(state)}（上限${tier.foodCap}） ／ 水${state.cleanWater}（上限${tier.waterCap}・浄化率${purifyPct}%）${schedNote}${expNote}`;
       document.getElementById("dog-summary").textContent = dogs.length ? `犬の探索班：${dogs.map((d) => d.name).join("・")}（季節ごとの確率で食糧・水場を発見）` : "犬の探索班：不在（後継や迷い犬の出会いを待ちます）";
-      document.getElementById("facility-summary").textContent = `保管設備：水＝${tier.waterName} ／ 食糧＝${tier.foodName}（保存期間${tier.ttl}季） ／ 年次イベント：${year < 3 ? `${3 - year}年後の春に解放` : (state.lastAnnualEventYear === year ? "今年分決定済み" : "春に選択可能")}`;
+      document.getElementById("facility-summary").textContent = `保管設備：水＝${tier.waterName} ／ 食糧＝${tier.foodName}（保存期間${tier.ttl}季） ／ 年次イベント：${year < 3 ? `${3 - year}年後の春に解放` : (state.activeExpedition ? "探索隊帰還待ち" : (state.lastAnnualEventYear === year ? "今年分決定済み" : "春に選択可能"))}`;
       document.getElementById("phase-summary").textContent = `時代：${PHASE_LABELS[getDevelopmentPhase(state)]} ／ 土地逼迫：${state.landPressure} ／ 疫病リスク：${state.epidemicRisk} ／ 乱獲：${state.overhuntFactor} ／ 内紛の火種：${state.factionTension} ／ 他部族の緊張：${state.rivalTension}`;
       const bondsEl = document.getElementById("bonds-list"); bondsEl.innerHTML = "";
       for (const k of BOND_KEYS) { const li = document.createElement("li"); li.textContent = `${BOND_LABELS[k]}：${state.bonds[k]}`; bondsEl.appendChild(li); }
@@ -1419,7 +1622,8 @@
       for (const p of list) {
         const li = document.createElement("li");
         const traits = (p.traits || []).map((t) => TRAIT_LABELS[t] || t).join("・");
-        li.textContent = `${p.name}（${STAGE_LABELS[p.stage] || "住民"}${p.age}歳）、${ROLE_LABELS[p.role] || "補助"}${traits ? `、特性：${traits}` : ""}、体調：${HEALTH_LABELS[p.health] || "良好"}${p.lineage === 0 ? "・創始者" : ""}`;
+        const turnInfo = p.health === "sick" ? `（自然回復まで残${p.sickTurns || 2}季）` : (p.health === "tired" ? `（残${p.tiredTurns || 1}季）` : "");
+        li.textContent = `${p.name}（${STAGE_LABELS[p.stage] || "住民"}${p.age}歳）、${ROLE_LABELS[p.role] || "補助"}${traits ? `、特性：${traits}` : ""}、体調：${HEALTH_LABELS[p.health] || "良好"}${turnInfo}${p.lineage === 0 ? "・創始者" : ""}`;
         ul.appendChild(li);
       }
     }
@@ -1435,7 +1639,8 @@
       const raw = localStorage.getItem(SAVE_KEY);
       if (!raw) { const msg = "セーブデータが見つかりません。"; ["save-status-title", "save-status-setup", "save-status-game"].forEach((id) => { document.getElementById(id).textContent = msg; }); return; }
       const payload = JSON.parse(raw);
-      state = { landPressure: 0, factionTension: 0, rivalTension: 0, epidemicRisk: 0, overhuntFactor: 0, fallenRecords: [], continuedAfter10y: false, lastAnnualEventYear: 0, pendingFestivalAftermath: false, scheduledSummerEvent: null, ...payload.state, usedNames: new Set(payload.state.usedNames || []) };
+      state = { landPressure: 0, factionTension: 0, rivalTension: 0, epidemicRisk: 0, overhuntFactor: 0, fallenRecords: [], continuedAfter10y: false, celebratedPop50: false, lastAnnualEventYear: 0, pendingFestivalAftermath: false, scheduledSummerEvent: null, activeExpedition: null, founderNames: [], ...payload.state, usedNames: new Set(payload.state.usedNames || []) };
+      if (!state.founderNames.length) state.founderNames = state.residents.filter((r) => r.lineage === 0).map((r) => r.name);
       state.preservedFoodBatches = state.preservedFoodBatches || [];
       assignedWorkers = payload.assignedWorkers || { hunt: [], water: [], dev: [], process: [], guard: [], diplomacy: [], rest: [] };
       plannedEventWorkers = payload.plannedEventWorkers || [];
@@ -1457,16 +1662,57 @@
     document.getElementById("game-to-title-btn").addEventListener("click", async () => { await playSceneSfx("click"); ambientEngine.stop(); showScreen("title", "#title-heading"); });
     document.getElementById("annual-event-select").addEventListener("change", async () => { plannedEventWorkers = []; await playSceneSfx("click"); renderAnnualEventUI(); });
 
+    document.getElementById("lifespan-next-btn").addEventListener("click", async () => {
+      if (lifespanIndex + 1 < lifespanQueue.length) {
+        lifespanIndex += 1;
+        renderLifespanScreen();
+        await playSceneSfx("sad");
+        speakText(lifespanQueue[lifespanIndex].text, "narrator");
+      }
+    });
+
+    document.getElementById("lifespan-return-btn").addEventListener("click", async () => {
+      const cb = lifespanScreenOnComplete;
+      lifespanScreenOnComplete = null;
+      lifespanQueue = [];
+      lifespanIndex = 0;
+      showScreen("game", "#game-heading");
+      await renderUI();
+      if (typeof cb === "function") cb();
+    });
+
+    document.getElementById("ending-continue-btn").addEventListener("click", async () => {
+      if (!state) return;
+      if (pendingEndingType === "victory_survive") state.continuedAfter10y = true;
+      if (pendingEndingType === "victory_pop") state.celebratedPop50 = true;
+      pendingEndingType = null;
+      showScreen("game", "#game-heading");
+      document.getElementById("continue-btn").classList.add("hidden");
+      document.getElementById("restart-btn").classList.add("hidden");
+      setTurnControlsLocked(false);
+      updateCurrentLog("歴史はさらに紡がれていきます。", "celebration");
+      await playCelebrationSfx();
+      await bgmEngine.applyModeSetting("peace");
+      await renderUI();
+    });
+
+    document.getElementById("ending-quit-title-btn").addEventListener("click", async () => {
+      pendingEndingType = null;
+      ambientEngine.stop();
+      await playSceneSfx("click");
+      showScreen("title", "#title-heading");
+    });
+
     document.getElementById("start-btn").addEventListener("click", async () => {
       await autoEnableTitleBgm();
       const inputNames = { elderM: document.getElementById("name-elderM").value, elderF: document.getElementById("name-elderF").value, adultM: document.getElementById("name-adultM").value, adultF: document.getElementById("name-adultF").value, childM: document.getElementById("name-childM").value, childF: document.getElementById("name-childF").value, dog: document.getElementById("name-dog").value };
-      state = { location: document.getElementById("location-select").value, goal: document.getElementById("goal-select").value, seasonIndex: 0, freshFood: 20, preservedFoodBatches: [], cleanWater: 11, landPressure: 0, factionTension: 0, rivalTension: 0, epidemicRisk: 8, overhuntFactor: 0, fallenRecords: [], continuedAfter10y: false, lastAnnualEventYear: 0, pendingFestivalAftermath: false, scheduledSummerEvent: null, bonds: { military: 12, diplomacy: 10, development: 8, foodSelfSufficiency: 35, medical: 20, virtue: 45 }, recentFeatured: {}, residents: [] };
+      state = { location: document.getElementById("location-select").value, goal: document.getElementById("goal-select").value, seasonIndex: 0, freshFood: 20, preservedFoodBatches: [], cleanWater: 11, landPressure: 0, factionTension: 0, rivalTension: 0, epidemicRisk: 8, overhuntFactor: 0, fallenRecords: [], continuedAfter10y: false, celebratedPop50: false, lastAnnualEventYear: 0, pendingFestivalAftermath: false, scheduledSummerEvent: null, activeExpedition: null, bonds: { military: 12, diplomacy: 10, development: 8, foodSelfSufficiency: 35, medical: 20, virtue: 45 }, recentFeatured: {}, residents: [], founderNames: [] };
       state.residents = createInitialResidents(state, inputNames);
+      state.founderNames = state.residents.filter((r) => r.lineage === 0).map((r) => r.name);
       assignedWorkers = { hunt: [], water: [], dev: [], process: [], guard: [], diplomacy: [], rest: [] };
       plannedEventWorkers = [];
       document.getElementById("annual-event-select").value = "none";
 
-      // オープニング専用画面（1/2：オープニングテキスト）
       document.getElementById("intro-badge").textContent = "オープニング専用画面（1/2）";
       document.getElementById("intro-heading").textContent = "物語のはじまり";
       const storyText = buildOpeningStoryText();
@@ -1481,7 +1727,6 @@
 
     document.getElementById("intro-next-family-btn").addEventListener("click", async () => {
       if (!state) return;
-      // 同じオープニング専用画面で家族紹介テキストを表示
       document.getElementById("intro-badge").textContent = "オープニング専用画面（2/2）";
       document.getElementById("intro-heading").textContent = "家族紹介";
       const familyText = buildFamilyIntroText(state);
@@ -1510,10 +1755,8 @@
     document.getElementById("alloc-clear-btn").addEventListener("click", async () => { assignedWorkers = { hunt: [], water: [], dev: [], process: [], guard: [], diplomacy: [], rest: [] }; await playSceneSfx("click"); renderAllocation(); });
 
     document.getElementById("continue-btn").addEventListener("click", async () => {
-      if (!state) return; state.continuedAfter10y = true;
-      document.getElementById("continue-btn").classList.add("hidden"); document.getElementById("restart-btn").classList.add("hidden");
-      setTurnControlsLocked(false); updateCurrentLog("10年の節目を越え、集落は新たな歴史を刻み始めました。", "celebration");
-      await playSceneSfx("celebration"); await bgmEngine.applyModeSetting("peace"); await renderUI();
+      if (!state) return;
+      openEndingScreen("victory_survive");
     });
 
     document.getElementById("advance-turn-btn").addEventListener("click", async () => {
@@ -1535,17 +1778,32 @@
 
       let autoTrack = "peace";
       if (res.summary.specialEventType === "festival") autoTrack = "festival";
-      else if (res.summary.specialEventType === "expedition") autoTrack = "expedition";
+      else if (res.summary.specialEventType && res.summary.specialEventType.startsWith("expedition")) autoTrack = "expedition";
       else if (isCrisis) autoTrack = "crisis";
       else if (isSad) autoTrack = "sad";
       else if (isCelebration) autoTrack = "celebration";
 
       await ambientEngine.setSeason(seasonKeyBefore);
 
-      if (res.summary.specialEventType === "festival" || res.summary.specialEventType === "expedition") {
+      const finishTurnAfterScreens = async () => {
+        isAdvancingSeason = false;
+        if (sig === "victory_survive" || sig === "victory_pop") {
+          openEndingScreen(sig);
+          return;
+        }
+        if (["merged", "collapsed"].includes(sig)) {
+          updateCurrentLog(`${logs[logs.length - 1]}\n${ENDING_TEXT[sig] || ""}`, "warning");
+          document.getElementById("advance-turn-btn").disabled = true;
+          document.getElementById("restart-btn").classList.remove("hidden");
+          return;
+        }
+        setTurnControlsLocked(false);
+      };
+
+      if (res.summary.specialEventType === "festival" || (res.summary.specialEventType && res.summary.specialEventType.startsWith("expedition"))) {
         await bgmEngine.applyModeSetting(autoTrack);
-        await playSceneSfx(res.summary.specialEventType === "festival" ? "celebration" : "click");
-        updateCurrentLog(logs[0], isSad ? "sad" : "celebration");
+        await playSceneSfx(res.summary.specialEventType === "festival" ? "celebration" : (res.summary.specialEventType === "expedition_distress" ? "warn" : "click"));
+        updateCurrentLog(logs[0], res.summary.specialEventType === "expedition_distress" ? "warning" : (isSad ? "sad" : "celebration"));
         await speakAndWait(logs[0], "narrator");
         if (abortStream || !state) return;
 
@@ -1570,10 +1828,14 @@
       const elderText = document.getElementById("elder-advice").textContent;
       if (elderText) await speakAndWait(elderText, "elder"); if (abortStream || !state) return;
 
-      isAdvancingSeason = false;
-      if (sig === "victory_survive") { document.getElementById("advance-turn-btn").disabled = true; document.getElementById("continue-btn").classList.remove("hidden"); document.getElementById("restart-btn").classList.remove("hidden"); }
-      else if (["merged", "collapsed", "victory_pop"].includes(sig)) { document.getElementById("advance-turn-btn").disabled = true; document.getElementById("restart-btn").classList.remove("hidden"); }
-      else setTurnControlsLocked(false);
+      // 寿命を迎えた村人・犬がいる場合は専用画面へ遷移
+      if (res.summary.lifespanRecords && res.summary.lifespanRecords.length > 0) {
+        isAdvancingSeason = false;
+        openLifespanScreen(res.summary.lifespanRecords, finishTurnAfterScreens);
+        return;
+      }
+
+      await finishTurnAfterScreens();
     });
 
     document.getElementById("save-btn").addEventListener("click", saveGame);
